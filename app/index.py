@@ -16,13 +16,14 @@ import re
 import sqlite3
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from app import fs
+from app.blocked import EMPTY, Blocklist, BlocklistError
 from app.schemas import Entry
 
 logger = logging.getLogger(__name__)
@@ -77,6 +78,7 @@ class IndexInfo:
         folders: Pastas indexadas (sem contar a raiz).
         skipped: Pastas que não foi possível ler.
         root: Pasta raiz indexada.
+        blocked: Assinatura das pastas proibidas excluídas (`Blocklist.signature`; vazio se nenhuma).
     """
 
     built_at: datetime
@@ -85,6 +87,7 @@ class IndexInfo:
     folders: int
     skipped: int
     root: str
+    blocked: str = ''
 
     def age(self, now: datetime | None = None) -> timedelta:
         """Tempo desde o fim da indexação."""
@@ -135,8 +138,14 @@ def _insert(con: sqlite3.Connection, rows: list[tuple]) -> None:
     rows.clear()
 
 
-def _walk_into(con: sqlite3.Connection, root: Path, stop: threading.Event | None) -> tuple[int, int, int]:
-    """Percorre `root` e insere todas as pastas e ficheiros. Devolve `(ficheiros, pastas, ignoradas)`."""
+def _walk_into(
+    con: sqlite3.Connection, root: Path, stop: threading.Event | None, blocklist: Blocklist
+) -> tuple[int, int, int]:
+    """Percorre `root` e insere pastas e ficheiros, sem as pastas proibidas.
+
+    Returns:
+        `(ficheiros, pastas, ignoradas)`.
+    """
     root_str = str(root)
     prefix_len = len(root_str) + 1
     stats = fs.SearchStats()
@@ -147,6 +156,8 @@ def _walk_into(con: sqlite3.Connection, root: Path, stop: threading.Event | None
         if stop is not None and stop.is_set():
             raise IndexCancelledError
         subfolders, entries = fs.read_folder(stack.pop(), stats)
+        if blocklist:
+            subfolders = [e for e in subfolders if not blocklist.blocks(e.path[prefix_len:], is_dir=True)]
         for entry in subfolders:
             stack.append(entry.path)
             rows.append(_row(entry, prefix_len, is_dir=True))
@@ -160,14 +171,14 @@ def _walk_into(con: sqlite3.Connection, root: Path, stop: threading.Event | None
     return files, folders, stats.skipped
 
 
-def _write_index(db_path: Path, root: Path, stop: threading.Event | None) -> IndexInfo:
+def _write_index(db_path: Path, root: Path, stop: threading.Event | None, blocklist: Blocklist) -> IndexInfo:
     """Escreve um índice completo de `root` em `db_path` (ficheiro novo)."""
     started = time.monotonic()
     with closing(sqlite3.connect(db_path)) as con:
         con.execute('PRAGMA journal_mode = OFF')
         con.execute('PRAGMA synchronous = OFF')
         con.executescript(_SCHEMA)
-        files, folders, skipped = _walk_into(con, root, stop)
+        files, folders, skipped = _walk_into(con, root, stop, blocklist)
         con.executescript(_INDEXES)
         info = IndexInfo(
             built_at=datetime.now(UTC),
@@ -176,6 +187,7 @@ def _write_index(db_path: Path, root: Path, stop: threading.Event | None) -> Ind
             folders=folders,
             skipped=skipped,
             root=str(root),
+            blocked=blocklist.signature,
         )
         con.executemany(
             'INSERT INTO meta (key, value) VALUES (?, ?)',
@@ -187,19 +199,23 @@ def _write_index(db_path: Path, root: Path, stop: threading.Event | None) -> Ind
                 ('folders', str(info.folders)),
                 ('skipped', str(info.skipped)),
                 ('root', info.root),
+                ('blocked', info.blocked),
             ],
         )
         con.commit()
     return info
 
 
-def build_index(root: Path, index_path: Path, stop: threading.Event | None = None) -> IndexInfo:
+def build_index(
+    root: Path, index_path: Path, stop: threading.Event | None = None, blocklist: Blocklist = EMPTY
+) -> IndexInfo:
     """Constrói o índice de `root` num ficheiro novo e troca-o pelo atual.
 
     Args:
         root: Pasta raiz a indexar.
         index_path: Ficheiro do índice.
         stop: Evento que, quando ativado, interrompe a indexação.
+        blocklist: Pastas proibidas, que ficam fora do índice.
 
     Returns:
         Resumo do índice construído.
@@ -216,7 +232,7 @@ def build_index(root: Path, index_path: Path, stop: threading.Event | None = Non
         tmp_path.unlink(missing_ok=True)
         logger.info('Indexação iniciada: %s', root)
         try:
-            info = _write_index(tmp_path, root, stop)
+            info = _write_index(tmp_path, root, stop, blocklist)
             os.replace(tmp_path, index_path)
         except BaseException:
             tmp_path.unlink(missing_ok=True)
@@ -259,6 +275,7 @@ def read_info(index_path: Path) -> IndexInfo | None:
         folders=int(meta['folders']),
         skipped=int(meta['skipped']),
         root=meta['root'],
+        blocked=meta.get('blocked', ''),
     )
 
 
@@ -350,8 +367,12 @@ def search_index(
 
     with closing(_connect_ro(index_path)) as con:
         rows = con.execute(sql, params).fetchall()
-    truncated = len(rows) > max_results
-    return [_entry(builder, row) for row in rows[:max_results]], truncated
+    entries = [_entry(builder, row) for row in rows]
+    if builder.blocked:
+        # O índice pode ser anterior a uma alteração da lista: filtra também aqui.
+        entries = [e for e in entries if not builder.blocked.blocks(e.path, is_dir=e.is_dir)]
+    truncated = len(entries) > max_results
+    return entries[:max_results], truncated
 
 
 # ---------------------------------------------------------------------------
@@ -362,14 +383,24 @@ def search_index(
 class Indexer:
     """Mantém o índice atualizado numa thread em segundo plano.
 
-    No arranque indexa logo se não houver índice (ou se estiver desatualizado); depois, sempre que o
-    índice tiver mais de `interval` de idade.
+    No arranque indexa logo se não houver índice (ou se for de outra raiz ou de outra lista de pastas
+    proibidas); depois, sempre que o índice tiver mais de `interval` de idade. Verifica a lista de pastas
+    proibidas a cada `CHECK_SECONDS`, para que uma alteração chegue ao índice em pouco tempo.
     """
 
-    def __init__(self, root: Path, index_path: Path, interval: timedelta) -> None:
+    CHECK_SECONDS = 60.0
+
+    def __init__(
+        self,
+        root: Path,
+        index_path: Path,
+        interval: timedelta,
+        blocklist: Callable[[], Blocklist] = lambda: EMPTY,
+    ) -> None:
         self.root = root
         self.index_path = index_path
         self.interval = interval
+        self.blocklist = blocklist
         self.running = False
         self.last_error: str | None = None
         self.next_run: datetime | None = None
@@ -395,7 +426,8 @@ class Indexer:
         """Indexa agora. Devolve o resumo, ou `None` se não foi possível (o erro fica em `last_error`)."""
         self.running = True
         try:
-            info = build_index(self.root, self.index_path, self._stop)
+            # Com a lista inválida não se indexa (BlocklistError vai para last_error): fica o índice anterior.
+            info = build_index(self.root, self.index_path, self._stop, self.blocklist())
         except IndexBusyError:
             logger.info('Indexação já a correr noutro processo; ignorada')
             return None
@@ -416,6 +448,11 @@ class Indexer:
         info = read_info(self.index_path)
         if info is None or info.root != str(self.root.resolve()):
             return 0.0
+        try:
+            if info.blocked != self.blocklist().signature:
+                return 0.0
+        except BlocklistError:
+            pass  # lista inválida: as rotas respondem 503 e o índice fica como está
         return max(0.0, (self.interval - info.age()).total_seconds())
 
     def _loop(self) -> None:
@@ -425,4 +462,4 @@ class Indexer:
                 self.run_once()
                 wait = self.interval.total_seconds()
             self.next_run = datetime.now(UTC) + timedelta(seconds=wait)
-            self._stop.wait(wait)
+            self._stop.wait(min(wait, self.CHECK_SECONDS))

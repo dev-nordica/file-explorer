@@ -3,8 +3,8 @@
 Guia técnico para quem mantém e evolui o Explorer.
 
 !!! warning "Estado do projeto"
-    Fase 2 concluída: listar pastas, download e pesquisa por índice SQLite (com pesquisa direta
-    como alternativa), sem interface nem login.
+    Fase 3 (interface) concluída: navegação, pesquisa por índice ou em tempo real e download no browser.
+    Falta o login.
     A partilha
     `\\ndgfs01\DATA$` está montada em `/data` no `nordica-python` (só leitura). Ver o [Roadmap](roadmap.md).
 
@@ -25,8 +25,9 @@ app/
 ├── schemas.py  # modelos de resposta (Entry, FolderContent)
 ├── fs.py       # listar, pesquisa direta, validação de caminhos
 ├── index.py    # índice SQLite FTS5 e indexação periódica
-└── auth.py     # (fase 3) login
-static/         # (fase 3) interface HTML/CSS/JS
+├── blocked.py  # pastas proibidas (config/blocked.json)
+└── auth.py     # (a seguir) login
+static/         # interface HTML/CSS/JS, sem build
 tests/
 docs/           # esta documentação
 ```

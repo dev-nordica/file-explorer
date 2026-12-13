@@ -1,0 +1,8 @@
+{
+  "_comentario": "Pastas proibidas. Copiar para config/blocked.json. Nome sem / = qualquer pasta com esse nome (aceita * e ?); com / = caminho a partir da raiz (ROOT_DIR). Sem maiúsculas nem acentos.",
+  "global": [
+    "RH",
+    "*confidencial*",
+    "CORREIO/NORDIGAL/ADMINISTRACAO"
+  ]
+}

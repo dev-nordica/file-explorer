@@ -23,6 +23,14 @@
   dois ficheiros (o atual e o `.tmp`): prever o dobro em disco.
 - **`uvicorn --reload`**: cada recarga arranca um indexador novo; como o índice continua válido, não
   reconstrói. Uma recarga a meio de uma indexação interrompe-a (fica o índice anterior).
+- **Pastas proibidas iguais para todos**: até haver login, a lista é global. Quem tiver acesso à partilha
+  pelo Windows continua a ver essas pastas lá; o bloqueio é só nesta aplicação.
+- **Sem login**: até à fase 3b, qualquer pessoa que chegue à porta vê e descarrega tudo o que a conta de
+  serviço lê. Não publicar fora do túnel de desenvolvimento antes do login.
+- **Copiar caminho sem HTTPS**: fora de `localhost`, o browser só deixa copiar pelo método antigo
+  (`execCommand`), que alguns browsers podem vir a bloquear. Em produção há HTTPS (fase 4).
+- **Muitos resultados**: até `MAX_RESULTS` (5000) linhas na tabela; ordenar 5000 linhas demora uma fração
+  de segundo. Não há paginação.
 - **Permissões únicas**: todos os utilizadores veem o que a conta de serviço lê. As permissões NTFS
   de cada pessoa não são aplicadas.
 - **Container partilhado**: alterar o compose do `nordica-python` interrompe a API.

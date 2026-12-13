@@ -69,7 +69,7 @@ tar -C <pasta> -cf - . | ssh servidor-linux docker exec -i -w /projects/explorer
 
 Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
 
-## Arquitetura (alvo)
+## Arquitetura
 
 - `app/config.py`: configuração por `python-decouple` (`.env`). Uma variável nova entra também em
   `.env.example`.
@@ -77,8 +77,13 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
   **validação de caminhos**: todo o caminho recebido é resolvido e tem de ficar dentro de `ROOT_DIR`.
 - `app/index.py`: índice SQLite com FTS5 (trigram), indexação completa e depois periódica numa thread.
   Escreve numa tabela nova e troca-a no fim. Pela latência do SMB, a pesquisa usa o índice por defeito.
-- `app/main.py`: rotas `/api/tree`, `/api/list`, `/api/search` (NDJSON em streaming quando `live=true`),
-  `/api/download`, `/api/index/status`, login. Frontend estático em `static/` (HTML/CSS/JS sem build).
+- `app/main.py`: rotas `/api/tree`, `/api/list`, `/api/search` (NDJSON; índice por defeito, `live=true` para
+  a direta), `/api/download` (GET e HEAD), `/api/index/status`; `/` serve `static/index.html`. Login a seguir.
+- `app/blocked.py`: pastas proibidas (`config/blocked.json`, fora do git). Entram pelo `EntryBuilder.blocked`:
+  todo o caminho passa por `fs.resolve_path(..., blocked)`; listagem, pesquisa e índice saltam essas pastas.
+  JSON inválido = 503 (falhar fechado).
+- `static/`: interface em HTML/CSS/JS sem framework nem build. Estado no endereço (`#path=...&q=...`).
+  Nomes de ficheiros só por `textContent`. Sem testes de JS: verificar no browser pelo túnel.
 - Os caminhos mostrados ao utilizador usam o prefixo UNC (`UNC_PREFIX`) no lugar de `ROOT_DIR`.
 
 ## Documentação

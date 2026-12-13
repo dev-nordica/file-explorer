@@ -28,3 +28,6 @@ CLAUDE.local.md
 
 # Caches de ferramentas
 .cache/
+
+# Pastas proibidas (nomes internos): só o exemplo vai para o git
+config/blocked.json

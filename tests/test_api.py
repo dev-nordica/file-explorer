@@ -175,3 +175,10 @@ def test_index_status_with_index(client, tree):
     assert body['files'] == info.files
     assert body['folders'] == info.folders
     assert body['age_minutes'] is not None
+
+
+def test_download_head_checks_without_body(client):
+    response = client.head('/api/download', params={'path': 'raiz.txt'})
+    assert response.status_code == HTTPStatus.OK
+    assert not response.content
+    assert client.head('/api/download', params={'path': 'nao_existe.pdf'}).status_code == HTTPStatus.NOT_FOUND

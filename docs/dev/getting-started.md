@@ -45,7 +45,7 @@ As portas 8002 e 8003 estão publicadas só em `127.0.0.1` do servidor. Do Windo
 ssh -N -L 8002:localhost:8002 -L 8003:localhost:8003 servidor-linux
 ```
 
-e usar `http://localhost:8002` (aplicação; até à fase 3 abre o Swagger) e `http://localhost:8003`
+e usar `http://localhost:8002` (interface; a API está em `/docs`) e `http://localhost:8003`
 (documentação). O terminal do túnel não mostra nada: é normal, basta deixá-lo aberto. O `0.0.0.0` que o
 uvicorn mostra quer dizer "todas as interfaces" do container, não é um endereço para o browser.
 

@@ -5,6 +5,7 @@ utilizador é usado sem passar por `resolve_path`, que garante que fica dentro d
 """
 
 import fnmatch
+import functools
 import itertools
 import logging
 import os
@@ -15,9 +16,13 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from app.schemas import Entry, FolderContent
+
+if TYPE_CHECKING:
+    from app.blocked import Blocklist
 
 logger = logging.getLogger(__name__)
 
@@ -59,18 +64,20 @@ def clean_relative(path: str | None) -> str:
     return '/'.join(parts)
 
 
-def resolve_path(root: Path, path: str | None) -> Path:
+def resolve_path(root: Path, path: str | None, blocked: Blocklist | None = None) -> Path:
     """Converte um caminho relativo num caminho absoluto dentro da raiz.
 
     Args:
         root: Pasta raiz.
         path: Caminho relativo à raiz.
+        blocked: Pastas proibidas; um caminho numa delas é tratado como inexistente.
 
     Returns:
         Caminho absoluto resolvido (symlinks incluídos).
 
     Raises:
-        PathNotFoundError: Se o caminho sair da raiz (por `..` ou symlink) ou não existir.
+        PathNotFoundError: Se o caminho sair da raiz (por `..` ou symlink), não existir ou estiver numa
+            pasta proibida.
     """
     root_resolved = root.resolve()
     candidate = (root_resolved / clean_relative(path)).resolve()
@@ -78,6 +85,9 @@ def resolve_path(root: Path, path: str | None) -> Path:
         logger.warning('Caminho fora da raiz rejeitado: %r', path)
         raise PathNotFoundError(path)
     if not candidate.exists():
+        raise PathNotFoundError(path)
+    if blocked and blocked.blocks(to_relative(root_resolved, candidate), is_dir=candidate.is_dir()):
+        logger.warning('Caminho numa pasta proibida rejeitado: %r', path)
         raise PathNotFoundError(path)
     return candidate
 
@@ -117,11 +127,28 @@ def file_extension(name: str) -> str:
 
 @dataclass(frozen=True)
 class EntryBuilder:
-    """Cria `Entry` com a raiz, o prefixo UNC e o fuso da configuração."""
+    """Cria `Entry` com a raiz, o prefixo UNC e o fuso da configuração.
+
+    Leva também as pastas proibidas (`blocked`), para que todas as funções que recebem o construtor as
+    respeitem.
+    """
 
     root: Path
     unc_prefix: str
     tz: ZoneInfo
+    blocked: Blocklist | None = None
+
+    @functools.cached_property
+    def _root_prefix(self) -> str:
+        return str(self.root.resolve()) + os.sep
+
+    def is_blocked(self, entry: os.DirEntry, is_dir: bool) -> bool:
+        """Indica se uma entrada (de `os.scandir` dentro da raiz) está numa pasta proibida."""
+        if not self.blocked:
+            return False
+        prefix = self._root_prefix
+        rel = entry.path[len(prefix) :] if entry.path.startswith(prefix) else to_relative(self.root, entry.path)
+        return self.blocked.blocks(rel, is_dir=is_dir)
 
     def from_dir_entry(self, entry: os.DirEntry, is_dir: bool, st: os.stat_result | None) -> Entry:
         """Cria uma `Entry` a partir de um `os.DirEntry` já classificado.
@@ -193,7 +220,7 @@ def list_folder(builder: EntryBuilder, path: str | None, *, dirs_only: bool = Fa
         NotADirectoryPathError: Se o caminho for um ficheiro.
         PermissionError: Se a pasta não puder ser lida.
     """
-    folder = resolve_path(builder.root, path)
+    folder = resolve_path(builder.root, path, builder.blocked)
     if not folder.is_dir():
         raise NotADirectoryPathError(path)
 
@@ -206,7 +233,7 @@ def list_folder(builder: EntryBuilder, path: str | None, *, dirs_only: bool = Fa
             except OSError:
                 skipped += 1
                 continue
-            if is_symlink or (dirs_only and not is_dir):
+            if is_symlink or (dirs_only and not is_dir) or (is_dir and builder.is_blocked(entry, is_dir)):
                 continue
             entries.append(builder.from_dir_entry(entry, is_dir, _stat(entry)))
 
@@ -215,21 +242,22 @@ def list_folder(builder: EntryBuilder, path: str | None, *, dirs_only: bool = Fa
     return FolderContent(path=rel, unc=to_unc(builder.unc_prefix, rel), entries=entries, skipped=skipped)
 
 
-def open_file(root: Path, path: str | None) -> Path:
+def open_file(root: Path, path: str | None, blocked: Blocklist | None = None) -> Path:
     """Valida o caminho de um ficheiro para download.
 
     Args:
         root: Pasta raiz.
         path: Caminho relativo do ficheiro.
+        blocked: Pastas proibidas.
 
     Returns:
         Caminho absoluto do ficheiro.
 
     Raises:
-        PathNotFoundError: Se não existir ou estiver fora da raiz.
+        PathNotFoundError: Se não existir, estiver fora da raiz ou numa pasta proibida.
         NotAFilePathError: Se for uma pasta.
     """
-    target = resolve_path(root, path)
+    target = resolve_path(root, path, blocked)
     if not target.is_file():
         raise NotAFilePathError(path)
     return target
@@ -446,7 +474,7 @@ def search(
         NotADirectoryPathError: Se o caminho for um ficheiro.
     """
     stats = stats if stats is not None else SearchStats()
-    start_folder = resolve_path(builder.root, path)
+    start_folder = resolve_path(builder.root, path, builder.blocked)
     if not start_folder.is_dir():
         raise NotADirectoryPathError(path)
 
@@ -473,6 +501,8 @@ def search(
                 logger.info('Pesquisa interrompida por tempo (%ss) em %r', limits.timeout, path)
                 return
             subfolders, files = read_folder(stack.pop(), stats)
+            if builder.blocked:
+                subfolders = [e for e in subfolders if not builder.is_blocked(e, is_dir=True)]
             stack.extend(entry.path for entry in subfolders)
 
             found = matching(files, matches_file, is_dir=False)

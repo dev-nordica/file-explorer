@@ -91,4 +91,5 @@ nav:
       - Aplicação: reference/main.md
       - Ficheiros: reference/fs.md
       - Índice: reference/index_.md
+      - Pastas proibidas: reference/blocked.md
       - Modelos de resposta: reference/schemas.md

@@ -11,21 +11,24 @@
 | `app/main.py` | aplicação FastAPI, rotas, ficheiros estáticos, arranque do indexador |
 | `app/fs.py` *(fase 1)* | listar pastas, pesquisa direta, validação de caminhos |
 | `app/index.py` *(fase 2)* | índice SQLite e consultas |
-| `app/auth.py` *(fase 3)* | login e sessão |
-| `static/` *(fase 3)* | interface estilo Windows Explorer |
+| `app/auth.py` *(a seguir)* | login e sessão |
+| `app/blocked.py` | pastas proibidas: leitura do JSON (com cache por data/tamanho) e regras |
+| `static/` | interface estilo Windows Explorer: `index.html`, `app.css`, `app.js` (sem framework nem build) |
 
 ## Endpoints
 
 | Endpoint | Estado | Função |
 |---|---|---|
-| `GET /` | feito (provisório) | redireciona para o Swagger (`/docs`) até existir a interface (fase 3) |
+| `GET /` | feito | interface (`static/index.html`) |
+| `GET /static/...` | feito | CSS e JS da interface, com `Cache-Control: no-cache` (o browser revalida por ETag) |
 | `GET /api/health` | feito | estado |
 | `GET /api/tree?path=` | feito | só as subpastas (árvore, carregada sob pedido) |
 | `GET /api/list?path=` | feito | conteúdo da pasta: pastas primeiro, depois ficheiros, por nome |
 | `GET /api/search?path=&q=&ext=&from=&to=&limit=&live=` | feito | pesquisa em NDJSON; usa o índice e, com `live=true` (ou sem índice), percorre as pastas |
 | `GET /api/download?path=` | feito | descarregar ficheiro (anexo, nome UTF-8) |
+| `HEAD /api/download?path=` | feito | só confirma que o ficheiro existe e pode ser lido (a interface usa-o antes do download) |
 | `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro |
-| `POST /login`, `POST /logout` | fase 3 | sessão |
+| `POST /login`, `POST /logout` | a seguir | sessão |
 
 ### Respostas
 
@@ -130,8 +133,47 @@ O teste `test_index_matches_live_search` garante que o índice devolve o mesmo q
 | Tamanho do índice | 147 MB |
 | Pesquisas | 2–20 ms; 150–190 ms quando chegam às 5000 (ex. todos os PDF) |
 
+## Pastas proibidas
+
+`blocked.load()` devolve uma `Blocklist` (nomes/padrões e caminhos, normalizados). Entra em todo o lado
+através do `EntryBuilder` (`builder.blocked`), que `get_builder()` cria em cada pedido:
+
+- `fs.resolve_path(..., blocked)`: um caminho numa pasta proibida é tratado como inexistente (404). Cobre
+  `/api/list`, `/api/tree`, `/api/search` (pasta de partida) e `/api/download`.
+- `fs.list_folder` e `fs.search`: não mostram nem descem às pastas proibidas.
+- `index.build_index(..., blocklist)`: não as indexa e guarda `Blocklist.signature` em `meta.blocked`. O
+  `Indexer` compara a assinatura a cada minuto e reconstrói quando a lista muda.
+- `index.search_index`: filtra também os resultados, para o intervalo entre a alteração e a reindexação.
+
+## Interface
+
+`static/app.js` fala só com a API acima. Pontos não óbvios:
+
+- **Estado no endereço**: `#path=...&q=...&ext=...&from=...&to=...&live=1`. Cada navegação faz
+  `history.pushState`, por isso o Anterior/Seguinte do browser e o recarregar funcionam, e uma pesquisa
+  pode ser enviada a um colega como link.
+- **Pesquisa**: lê o NDJSON com `ReadableStream` e desenha os resultados por lotes (`requestAnimationFrame`).
+  O botão **Parar** (ou Esc) faz `AbortController.abort()`; do lado do servidor, a pesquisa direta pára ao
+  detetar o cliente desligado. Cada carregamento tem um `loadToken`: respostas de pedidos antigos são
+  ignoradas.
+- **Pesquisa enquanto se escreve**: a partir de 3 letras, 300 ms depois da última tecla, pesquisa no índice
+  com `limit=200` (`PREVIEW_LIMIT`) e substitui a entrada do histórico (`replaceState`), para o Anterior não
+  passar por cada letra. Enter faz a pesquisa completa (até `MAX_RESULTS`). Mudar um filtro durante uma
+  pesquisa também a repete. Com **Pesquisa em tempo real** marcada, só com Enter (percorre a partilha).
+  Apagar a caixa (sem filtros) volta à pasta. ↓ na caixa salta para o primeiro resultado.
+- **Ordenação**: na pasta, por nome (pastas sempre primeiro). Na pesquisa mantém a ordem da API até o
+  utilizador clicar numa coluna.
+- **Download**: `HEAD` antes do `GET`, para avisar quando um resultado do índice já não existe (404) ou não
+  pode ser lido (403), em vez de o browser descarregar uma página de erro.
+- **Datas**: mostradas tal como a API as envia (fuso `TIMEZONE`), sem conversão para o fuso do browser.
+- **Copiar caminho**: `navigator.clipboard` só funciona em HTTPS ou `localhost`; fora disso usa
+  `document.execCommand('copy')`.
+- **Atalhos**: ↑/↓, Home/End, Enter (abrir), Backspace ou Alt+↑ (subir), Alt+←/→, F5, Ctrl+F/F3 (pesquisa),
+  Esc (parar), Ctrl+C (copiar caminho).
+
 ## Segurança
 
 - Só leitura: montagem `ro`, sem endpoints de escrita.
 - Validação de caminhos contra `../` e symlinks para fora de `ROOT_DIR`.
-- Login obrigatório e rate limit no login (fase 3).
+- Login obrigatório e rate limit no login (a seguir à interface).
+- Na interface, os nomes de ficheiros e pastas entram sempre por `textContent`, nunca por `innerHTML`.

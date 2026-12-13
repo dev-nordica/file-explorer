@@ -19,6 +19,11 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-12 | Desenvolvimento no `nordica-python`, código só no volume | o mesmo modelo do projeto `api` |
 | 2026-12-12 | Partilha montada por volume Docker CIFS, só leitura, com `FS_*` no `.env` do compose | sem `sudo` nem `cifs-utils` no host; a partilha definitiva ainda não está decidida |
 | 2026-12-12 | Conta de serviço de domínio dedicada, só leitura | todos os utilizadores veem o que essa conta lê |
+| 2026-12-13 | Interface sem framework nem build (HTML/CSS/JS), estado no endereço (`#path=...`) | leve, sem dependências de Node; Anterior/Seguinte e links partilháveis |
+| 2026-12-13 | Pastas proibidas num JSON (`global`), nomes em qualquer nível ou caminhos; inválido = 503 | pedido do utilizador; preparado para listas por perfil com o login; falhar fechado para não mostrar o que se quer esconder |
+| 2026-12-13 | Pesquisa enquanto se escreve (3 letras, 300 ms, 200 resultados); Enter para tudo | pedido do utilizador; o índice responde em ms, o custo é desenhar muitas linhas |
+| 2026-12-13 | Raiz passa a `\\ndgfs01\DATA$\PARTILHA` (`ROOT_DIR=/data/PARTILHA`) | pedido do utilizador |
+| 2026-12-13 | Login fica para depois da interface | decisão do utilizador; forma de autenticação por decidir |
 | 2026-12-13 | Índice também com pastas; pastas nos resultados só sem filtro de extensões | encontrar pastas pelo nome (ex. "Viana do Castelo") |
 | 2026-12-13 | Reindexação a cada 30 min, sempre completa, num ficheiro novo trocado com `os.replace` | o Linux não recebe avisos de alterações numa partilha SMB; a indexação completa demora ~34 s |
 | 2026-12-13 | Git no container com a chave GitHub do servidor montada e `IdentityAgent none` | o agente do VS Code não respondia; a chave do servidor já tinha acesso (`nordica-dev`) |
@@ -31,7 +36,8 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 0 | projeto uv, ruff, taskipy, CLAUDE.md, documentação, montagem da partilha | feita, exceto a conta de serviço (montada com conta pessoal) |
 | 1 | `fs.py`: `/api/tree`, `/api/list`, `/api/download`, pesquisa direta, testes | feita (2026-12-12) |
 | 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | feita (2026-12-13) |
-| 3 | interface estilo Explorer e login | por fazer |
+| 3 | interface estilo Explorer | feita (2026-12-13) |
+| 3b | login (forma a decidir: AD, contas locais ou API Sage) | por fazer |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
 
 ### Fase 4: requisitos para acesso na rede e na VPN
@@ -66,3 +72,11 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   sem índice cai na direta), `/api/index/status`. Pastas nos resultados (índice e direta). Novas variáveis
   `INDEX_ENABLED`; `REINDEX_MINUTES` passa a 30. 102 testes, incluindo índice = pesquisa direta. Partilha
   real: indexação 34 s, 147 MB, pesquisas 2–190 ms.
+- **2026-12-13**: fase 3 (interface). `static/` com árvore, breadcrumb, lista ordenável, filtros (tipo,
+  datas, tempo real), pesquisa em streaming com **Parar**, download (com `HEAD` antes), abrir pasta, copiar
+  caminho UNC, atalhos de teclado e estado do índice. `GET /` serve a interface; `HEAD /api/download`;
+  `/static` com `no-cache`. 105 testes. Verificada no browser com a partilha real. Login adiado (fase 3b).
+- **2026-12-13**: raiz em `PARTILHA` (índice: 109 926 ficheiros, 11 948 pastas, 13 s). Pastas proibidas
+  (`app/blocked.py`, `config/blocked.json`, `BLOCKED_FOLDERS_FILE`): escondidas na árvore, lista, pesquisas,
+  índice e download; reindexação automática quando a lista muda. Pesquisa enquanto se escreve na
+  interface. 134 testes. Verificado no browser com `IDRH` e `*confidencial*` bloqueados.

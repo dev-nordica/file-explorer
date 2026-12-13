@@ -18,3 +18,7 @@ Há um limite de resultados por pesquisa. Escolha uma pasta mais específica ou 
 A pesquisa rápida usa um índice atualizado a cada 30 minutos. Se o ficheiro foi apagado (ou mudou de nome
 ou de pasta) depois disso, ainda aparece, mas ao descarregá-lo a ferramenta diz que não o encontra. Na
 atualização seguinte desaparece.
+
+**Há uma pasta que existe na partilha mas não aparece aqui.**
+Algumas pastas estão ocultas nesta ferramenta por decisão da empresa, e não aparecem nem na pesquisa. Se
+precisar de acesso, fale com o responsável da sua área.

@@ -4,16 +4,23 @@
 
 | Zona | O que mostra |
 |---|---|
-| Barra superior | caminho da pasta atual, caixa de pesquisa e filtros (tipo e datas) |
-| Esquerda | árvore de pastas; um clique abre a pasta |
-| Direita | lista de pastas e ficheiros: nome, pasta, tamanho e data; clicar num título de coluna ordena |
+| Barra superior | botões Anterior, Seguinte, Subir e Atualizar; caminho da pasta atual (clicar numa parte abre essa pasta); caixa de pesquisa |
+| Filtros | tipo de ficheiro, datas de modificação e **Pesquisa em tempo real** |
+| Esquerda | árvore de pastas; um clique abre a pasta, a seta mostra as subpastas |
+| Direita | pastas e ficheiros: nome, data, tipo e tamanho (e a pasta de cada resultado, numa pesquisa); clicar num título de coluna ordena, outro clique inverte |
+| Barra inferior | número de itens, botões para o item selecionado e quando o índice foi atualizado |
 
 ## Pesquisar
 
 1. Escolher na árvore a pasta onde começar. A pesquisa inclui todas as subpastas.
 2. Escrever o nome ou parte do nome. Maiúsculas e acentos não contam.
-3. Se quiser, escolher o tipo e o intervalo de datas.
-4. Carregar em **Enter** ou em **Pesquisar**.
+3. Se quiser, escolher o tipo e o intervalo de datas. Em **Tipo → Outro…** pode escrever extensões
+   (por exemplo `dwg, xml`).
+4. Os resultados aparecem enquanto escreve, a partir da 3.ª letra (os primeiros 200). Carregue em
+   **Enter** ou em **Pesquisar** para ver todos.
+
+Também pode pesquisar só por tipo ou por datas, sem escrever nada (por exemplo, todos os PDF de dezembro).
+Para sair da pesquisa, clique numa pasta ou em **Subir**.
 
 ### Caracteres especiais
 
@@ -32,6 +39,9 @@
 - **Em tempo real**: percorre as pastas no momento. Vê sempre o estado atual, mas é mais lenta em
   pastas grandes. Os resultados aparecem à medida que são encontrados e pode carregar em **Parar**.
 
+Com **Pesquisa em tempo real** marcada, a pesquisa só começa ao carregar em Enter, porque percorre as pastas
+no momento e demora mais.
+
 ### Pastas nos resultados
 
 Quando não escolhe nenhum tipo de ficheiro, a pesquisa também encontra **pastas** pelo nome (por exemplo
@@ -41,6 +51,24 @@ Quando não escolhe nenhum tipo de ficheiro, a pesquisa também encontra **pasta
 
 | Ação | Como |
 |---|---|
-| Descarregar | duplo clique no ficheiro |
-| Abrir a pasta onde está | botão **Abrir pasta** |
+| Descarregar | duplo clique no ficheiro, ou selecionar e **Descarregar** |
+| Abrir uma pasta | duplo clique, ou selecionar e **Abrir** |
+| Abrir a pasta onde está | botão **Abrir pasta** (só numa pesquisa) |
 | Copiar o caminho (`\\ndgfs01\DATA$\...`) | botão **Copiar caminho**; colar na barra do Explorer do Windows |
+
+Passar o rato sobre uma linha mostra o caminho completo.
+
+## Atalhos de teclado
+
+| Tecla | Ação |
+|---|---|
+| ↑ ↓ Home End | mudar de linha (↓ na caixa de pesquisa salta para os resultados) |
+| Enter | abrir a pasta ou descarregar o ficheiro |
+| Backspace ou Alt+↑ | subir uma pasta |
+| Alt+← / Alt+→ | anterior / seguinte |
+| Ctrl+F ou F3 | ir para a caixa de pesquisa |
+| Esc | parar a pesquisa |
+| Ctrl+C | copiar o caminho do item selecionado |
+| F5 | atualizar a lista |
+
+O endereço da página guarda a pasta e a pesquisa: pode guardá-lo nos favoritos ou enviá-lo a um colega.

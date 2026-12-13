@@ -3,17 +3,21 @@
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from datetime import date, timedelta
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 
-from app import config, fs, index
+from app import blocked, config, fs, index
 from app.schemas import Entry, FolderContent, IndexStatus
+
+STATIC_DIR = Path(__file__).resolve().parent.parent / 'static'
 
 logging.basicConfig(
     level=logging.DEBUG if config.DEBUG else logging.INFO,
@@ -27,7 +31,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Arranca o indexador em segundo plano (se `INDEX_ENABLED`) e pára-o no fim."""
     indexer = None
     if config.INDEX_ENABLED:
-        indexer = index.Indexer(config.ROOT_DIR, config.INDEX_PATH, timedelta(minutes=config.REINDEX_MINUTES))
+        indexer = index.Indexer(
+            config.ROOT_DIR,
+            config.INDEX_PATH,
+            timedelta(minutes=config.REINDEX_MINUTES),
+            lambda: blocked.load(config.BLOCKED_FOLDERS_FILE),
+        )
         indexer.start()
     app.state.indexer = indexer
     yield
@@ -41,8 +50,18 @@ PathParam = Annotated[str, Query(description='Caminho relativo à raiz, com `/` 
 
 
 def get_builder() -> fs.EntryBuilder:
-    """Construtor de entradas com a configuração atual."""
-    return fs.EntryBuilder(root=config.ROOT_DIR, unc_prefix=config.UNC_PREFIX, tz=config.TIMEZONE)
+    """Construtor de entradas com a configuração atual e as pastas proibidas.
+
+    Se o ficheiro de pastas proibidas for inválido, responde 503 em vez de mostrar tudo.
+    """
+    try:
+        blocklist = blocked.load(config.BLOCKED_FOLDERS_FILE)
+    except blocked.BlocklistError:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            'A lista de pastas proibidas tem um erro. Avise o administrador da aplicação.',
+        ) from None
+    return fs.EntryBuilder(root=config.ROOT_DIR, unc_prefix=config.UNC_PREFIX, tz=config.TIMEZONE, blocked=blocklist)
 
 
 Builder = Annotated[fs.EntryBuilder, Depends(get_builder)]
@@ -56,10 +75,22 @@ def _forbidden() -> HTTPException:
     return HTTPException(status.HTTP_403_FORBIDDEN, 'Sem permissão para ler este caminho.')
 
 
+@app.middleware('http')
+async def revalidate_static(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """Obriga o browser a confirmar (ETag) o JS e o CSS a cada carregamento: uma atualização chega logo a todos."""
+    response = await call_next(request)
+    if request.url.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
+app.mount('/static', StaticFiles(directory=STATIC_DIR), name='static')
+
+
 @app.get('/', include_in_schema=False)
-def root() -> RedirectResponse:
-    """Abre o Swagger enquanto não existe a interface (fase 3)."""
-    return RedirectResponse('/docs')
+def root() -> FileResponse:
+    """Interface web (página única em `static/index.html`)."""
+    return FileResponse(STATIC_DIR / 'index.html', headers={'Cache-Control': 'no-cache'})
 
 
 @app.get('/api/health')
@@ -222,7 +253,7 @@ def search(  # noqa: PLR0913, PLR0917
 
     # Validar a pasta antes de começar o streaming, para devolver um erro HTTP normal.
     try:
-        folder = fs.resolve_path(builder.root, path)
+        folder = fs.resolve_path(builder.root, path, builder.blocked)
     except fs.PathNotFoundError:
         raise _not_found() from None
     if not folder.is_dir():
@@ -266,19 +297,23 @@ def index_status() -> IndexStatus:
     )
 
 
-@app.get('/api/download')
-def download(builder: Builder, path: PathParam) -> FileResponse:
+@app.api_route('/api/download', methods=['GET', 'HEAD'])
+def download(builder: Builder, path: PathParam, request: Request) -> FileResponse:
     """Descarrega um ficheiro.
+
+    Com `HEAD` só verifica se o ficheiro existe e pode ser lido, sem o enviar: a interface usa-o antes do
+    download, para avisar quando um resultado do índice já não existe.
 
     Args:
         builder: Construtor de entradas.
         path: Caminho relativo do ficheiro.
+        request: Pedido HTTP (para distinguir `HEAD` de `GET` no registo).
 
     Returns:
         O ficheiro, como anexo.
     """
     try:
-        target = fs.open_file(builder.root, path)
+        target = fs.open_file(builder.root, path, builder.blocked)
     except fs.PathNotFoundError:
         raise _not_found() from None
     except fs.NotAFilePathError:
@@ -288,5 +323,6 @@ def download(builder: Builder, path: PathParam) -> FileResponse:
             pass
     except PermissionError:
         raise _forbidden() from None
-    logger.info('Download: %s', fs.to_relative(builder.root, target))
+    if request.method == 'GET':
+        logger.info('Download: %s', fs.to_relative(builder.root, target))
     return FileResponse(target, filename=target.name, content_disposition_type='attachment')

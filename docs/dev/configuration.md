@@ -8,11 +8,12 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | Variável | Por omissão | Descrição |
 |---|---|---|
 | `DEBUG` | `False` | logging em `DEBUG` |
-| `ROOT_DIR` | `/data` | pasta raiz da pesquisa (montagem da partilha) |
+| `ROOT_DIR` | `/data` | pasta raiz da pesquisa: a montagem da partilha ou uma subpasta dela (hoje `/data/PARTILHA`) |
 | `TIMEZONE` | `Europe/Lisbon` | fuso das datas devolvidas e dos filtros de data |
-| `UNC_PREFIX` | vazio | prefixo mostrado no lugar de `ROOT_DIR`, ex. `\\ndgfs01\DATA$` |
+| `UNC_PREFIX` | vazio | prefixo mostrado no lugar de `ROOT_DIR`, ex. `\\ndgfs01\DATA$\PARTILHA`; tem de corresponder a `ROOT_DIR` |
 | `INDEX_PATH` | `var/index.db` | ficheiro SQLite do índice |
 | `REINDEX_MINUTES` | `30` | idade máxima do índice antes de nova indexação |
+| `BLOCKED_FOLDERS_FILE` | `config/blocked.json` | pastas proibidas (JSON); sem ficheiro ou vazio, nada é bloqueado |
 | `INDEX_ENABLED` | `True` | indexação em segundo plano neste processo (desligada nos testes) |
 | `MAX_RESULTS` | `5000` | máximo de resultados por pesquisa (o parâmetro `limit` só pode baixar) |
 | `SEARCH_TIMEOUT_SECONDS` | `120` | tempo máximo de uma pesquisa direta |
@@ -32,3 +33,32 @@ O ficheiro tem `chmod 600` e não entra em nenhum repositório.
 | `FS_PASSWORD` | | palavra-passe da conta |
 
 Mudar a partilha: alterar `FS_*` e `UNC_PREFIX`, e recriar o volume (ver [Infraestrutura](infrastructure.md)).
+
+Mudar só a pasta de partida dentro da partilha: alterar `ROOT_DIR` e `UNC_PREFIX` e reiniciar a aplicação. O indexador vê que o índice é de outra raiz e reconstrói-o logo.
+
+## Pastas proibidas
+
+`config/blocked.json` (fora do git; o modelo é `config/blocked.example.json`):
+
+```json
+{
+  "_comentario": "chaves começadas por _ são ignoradas",
+  "global": ["RH", "*confidencial*", "CORREIO/NORDIGAL/ADMINISTRACAO"]
+}
+```
+
+| Entrada | Bloqueia |
+|---|---|
+| nome sem `/` (ex. `RH`) | todas as pastas com esse nome, em qualquer nível |
+| nome com `*` ou `?` (ex. `*confidencial*`) | todas as pastas cujo nome corresponde ao padrão |
+| caminho com `/` ou `\` (ex. `CORREIO/NORDIGAL/ADMINISTRACAO`) | só essa pasta, a partir de `ROOT_DIR` |
+
+- Sem maiúsculas nem acentos: `Administração` = `ADMINISTRACAO`.
+- Só bloqueia **pastas** (e tudo o que têm dentro); um ficheiro chamado `RH.xlsx` não é afetado.
+- Uma pasta bloqueada desaparece da árvore, da lista, das pesquisas e do download; pedida pelo endereço dá 404.
+- O ficheiro é relido quando muda, sem reiniciar. O índice é refeito sozinho em menos de um minuto
+  (sem as pastas proibidas); até lá, os resultados do índice já são filtrados.
+- **Ficheiro inválido** (JSON mal formado ou estrutura errada): a aplicação responde 503 a tudo e não
+  reindexa, até ser corrigido. É de propósito: ignorar o erro mostraria o que se queria esconder. O erro
+  aparece no log (`app.blocked`).
+- Mais tarde, com login, os perfis podem ter listas próprias (outras chaves ao lado de `global`).

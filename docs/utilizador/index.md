@@ -1,8 +1,7 @@
 # Guia do utilizador
 
 !!! info "Em construção"
-    A aplicação está em desenvolvimento. Este guia descreve o funcionamento previsto e vai sendo
-    atualizado à medida que cada parte fica disponível.
+    A navegação, a pesquisa e o download já funcionam. Falta o login e o endereço definitivo.
 
 ## Para que serve
 

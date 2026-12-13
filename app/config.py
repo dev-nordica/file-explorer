@@ -17,3 +17,6 @@ INDEX_ENABLED: bool = config('INDEX_ENABLED', default=True, cast=bool)
 
 MAX_RESULTS: int = config('MAX_RESULTS', default=5000, cast=int)
 SEARCH_TIMEOUT_SECONDS: int = config('SEARCH_TIMEOUT_SECONDS', default=120, cast=int)
+
+# Pastas proibidas (JSON). Sem ficheiro, ou vazio, nada é bloqueado. Ver app/blocked.py.
+BLOCKED_FOLDERS_FILE: Path = Path(config('BLOCKED_FOLDERS_FILE', default='config/blocked.json'))

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Explorer — Nordica</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%23e8b13a' d='M1 3.5A1.5 1.5 0 0 1 2.5 2h3.6l1.5 1.5h5.9A1.5 1.5 0 0 1 15 5v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 12.5z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="toolbar">
+    <div class="nav-buttons">
+      <button type="button" id="btn-back" class="icon-btn" title="Anterior (Alt+←)" aria-label="Anterior">&#8592;</button>
+      <button type="button" id="btn-forward" class="icon-btn" title="Seguinte (Alt+→)" aria-label="Seguinte">&#8594;</button>
+      <button type="button" id="btn-up" class="icon-btn" title="Pasta acima (Alt+↑)" aria-label="Pasta acima">&#8593;</button>
+      <button type="button" id="btn-refresh" class="icon-btn" title="Atualizar (F5)" aria-label="Atualizar">&#8635;</button>
+    </div>
+    <nav id="breadcrumb" class="breadcrumb" aria-label="Caminho da pasta"></nav>
+    <form id="search-form" class="search" role="search">
+      <input id="q" type="search" autocomplete="off" spellcheck="false" aria-label="Pesquisar">
+      <button type="submit" id="btn-search" class="primary">Pesquisar</button>
+      <button type="button" id="btn-stop" hidden>Parar</button>
+    </form>
+  </header>
+
+  <div class="filters">
+    <label>Tipo
+      <select id="type">
+        <option value="">Todos</option>
+        <option value="pdf">PDF</option>
+        <option value="doc,docx,odt,rtf">Word</option>
+        <option value="xls,xlsx,xlsm,csv,ods">Excel</option>
+        <option value="ppt,pptx,odp">PowerPoint</option>
+        <option value="jpg,jpeg,png,gif,bmp,tif,tiff,heic">Imagens</option>
+        <option value="msg,eml">Email</option>
+        <option value="zip,rar,7z">Compactados</option>
+        <option value="txt">Texto</option>
+        <option value="other">Outro…</option>
+      </select>
+    </label>
+    <input id="ext" type="text" placeholder="ex.: dwg, xml" aria-label="Extensões" hidden>
+    <label>Modificado de <input id="from" type="date"></label>
+    <label>até <input id="to" type="date"></label>
+    <label class="check" title="Percorre as pastas no momento: mais lenta, mas vê ficheiros acabados de criar">
+      <input id="live" type="checkbox"> Pesquisa em tempo real
+    </label>
+    <button type="button" id="btn-clear">Limpar filtros</button>
+  </div>
+
+  <main class="panes">
+    <aside class="tree-pane" aria-label="Pastas">
+      <ul id="tree" class="tree" role="tree"></ul>
+    </aside>
+    <section class="content" aria-live="polite">
+      <div id="banner" class="banner" hidden></div>
+      <div class="table-wrap">
+        <table id="list" class="list">
+          <thead>
+            <tr>
+              <th data-sort="name" class="col-name">Nome</th>
+              <th data-sort="parent" class="col-folder">Pasta</th>
+              <th data-sort="mtime" class="col-date">Data de modificação</th>
+              <th data-sort="type" class="col-type">Tipo</th>
+              <th data-sort="size" class="col-size">Tamanho</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div id="empty" class="empty" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status-count"></span>
+    <span id="actions" class="actions" hidden>
+      <button type="button" id="btn-open">Abrir</button>
+      <button type="button" id="btn-open-folder">Abrir pasta</button>
+      <button type="button" id="btn-copy">Copiar caminho</button>
+    </span>
+    <span id="status-index" class="status-index"></span>
+  </footer>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

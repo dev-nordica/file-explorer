@@ -1,0 +1,3 @@
+# Pastas proibidas
+
+::: app.blocked
