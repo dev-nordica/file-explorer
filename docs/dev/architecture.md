@@ -200,8 +200,11 @@ como ocultos.
   ignoradas.
 - **Pesquisa enquanto se escreve**: a partir de 3 letras, 300 ms depois da última tecla, pesquisa no índice
   com `limit=200` (`PREVIEW_LIMIT`) e substitui a entrada do histórico (`replaceState`), para o Anterior não
-  passar por cada letra. Enter faz a pesquisa completa (até `MAX_RESULTS`). Mudar um filtro durante uma
-  pesquisa também a repete. Com **Pesquisa em tempo real** marcada, só com Enter (percorre a partilha).
+  passar por cada letra. Enter faz a pesquisa completa (até `MAX_RESULTS`). Mudar um filtro (tipo,
+  extensões, datas, **Limpar filtros**) aplica-o logo, com o mesmo atraso, mesmo sem texto (só filtros =
+  pesquisa por tipo/data); não há botão "aplicar". Marcar **Pesquisa em tempo real**, ou mudar um filtro com
+  ela marcada, faz logo a pesquisa completa (`applyLive`); escrever na caixa com ela marcada só com Enter
+  (percorre a partilha).
   Apagar a caixa (sem filtros) volta à pasta. ↓ na caixa salta para o primeiro resultado.
 - **Ordenação**: na pasta, por nome (pastas sempre primeiro). Na pesquisa mantém a ordem da API até o
   utilizador clicar numa coluna.

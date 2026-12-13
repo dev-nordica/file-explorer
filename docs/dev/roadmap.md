@@ -108,3 +108,5 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   do cartão para não aparecerem duplicados; em ecrãs estreitos o cartão fica por baixo deles. 200 testes.
 - **2026-12-13**: botão mostrar/ocultar a palavra-passe no login (o olho do Edge fica escondido para não duplicar;
   ao submeter volta a ocultar).
+- **2026-12-13**: filtros aplicados logo que mudam (também sem texto e ao limpar); marcar a pesquisa em
+  tempo real faz logo a pesquisa. Sem botão "aplicar".

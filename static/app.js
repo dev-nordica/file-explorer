@@ -429,9 +429,11 @@ el.form.addEventListener('submit', (event) => {
 
 el.stop.addEventListener('click', stopSearch);
 
-// --- pesquisa enquanto se escreve -------------------------------------------------------------
+// --- pesquisa enquanto se escreve e filtros aplicados logo -----------------------------------
 // A partir de AUTO_MIN letras, e AUTO_DELAY ms depois da última tecla, pesquisa no índice e mostra os primeiros
-// PREVIEW_LIMIT resultados; Enter faz a pesquisa completa. A pesquisa em tempo real (lenta) só com Enter.
+// PREVIEW_LIMIT resultados; Enter faz a pesquisa completa. Mudar um filtro (tipo, datas, limpar) aplica-o logo,
+// também sem texto na caixa (ex.: todos os PDF desta pasta). Ligar a pesquisa em tempo real (lenta) faz logo a
+// pesquisa completa; com ela ligada, escrever na caixa só pesquisa com Enter.
 
 const AUTO_MIN = 3;
 const AUTO_DELAY = 300;
@@ -448,8 +450,11 @@ function autoSearch() {
   if (criteria.live) return;
   const searching = isSearch(view.state);
   const folder = { ...emptyState(), path: view.state.path };
-  if (criteria.q.length >= AUTO_MIN || (searching && !criteria.q && isSearch(criteria))) {
-    if (criteria.from && criteria.to && criteria.from > criteria.to) return;
+  if (criteria.q.length >= AUTO_MIN || (!criteria.q && isSearch(criteria))) {
+    if (criteria.from && criteria.to && criteria.from > criteria.to) {
+      toast('A data "de" é posterior à data "até".', true);
+      return;
+    }
     go({ ...criteria, path: view.state.path }, null, { replace: searching, preview: true });
   } else if (searching && !isSearch(criteria)) {
     go(folder, null, { replace: true }); // caixa e filtros vazios: volta à pasta
@@ -459,7 +464,20 @@ function autoSearch() {
 el.q.addEventListener('input', scheduleAutoSearch);
 
 function onFilterChange() {
-  if (isSearch(view.state) || el.q.value.trim().length >= AUTO_MIN) scheduleAutoSearch();
+  if (el.live.checked) {
+    applyLive();
+    return;
+  }
+  scheduleAutoSearch();
+}
+
+/** Pesquisa em tempo real: completa e de uma vez (sem pré-visualização), só se houver o que pesquisar. */
+function applyLive() {
+  clearTimeout(autoTimer);
+  const criteria = criteriaFromForm();
+  if (!isSearch(criteria) || (criteria.q && criteria.q.length < AUTO_MIN)) return;
+  if (criteria.from && criteria.to && criteria.from > criteria.to) return;
+  go({ ...criteria, path: view.state.path }, null, { replace: isSearch(view.state) });
 }
 
 el.type.addEventListener('change', () => {
@@ -470,6 +488,7 @@ el.type.addEventListener('change', () => {
 el.ext.addEventListener('input', onFilterChange);
 el.from.addEventListener('change', onFilterChange);
 el.to.addEventListener('change', onFilterChange);
+el.live.addEventListener('change', onFilterChange);
 
 el.clear.addEventListener('click', () => {
   el.type.value = '';
@@ -478,6 +497,7 @@ el.clear.addEventListener('click', () => {
   el.from.value = '';
   el.to.value = '';
   el.live.checked = false;
+  scheduleAutoSearch(); // sem texto, volta à pasta; com texto, pesquisa outra vez sem os filtros
 });
 
 // --- tabela ----------------------------------------------------------------------------
