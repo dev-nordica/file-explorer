@@ -22,9 +22,9 @@
 | `GET /api/health` | feito | estado |
 | `GET /api/tree?path=` | feito | só as subpastas (árvore, carregada sob pedido) |
 | `GET /api/list?path=` | feito | conteúdo da pasta: pastas primeiro, depois ficheiros, por nome |
-| `GET /api/search?path=&q=&ext=&from=&to=&limit=` | feito (só direta) | pesquisa em streaming NDJSON; na fase 2 passa a usar o índice e `live=true` fica para a direta |
+| `GET /api/search?path=&q=&ext=&from=&to=&limit=&live=` | feito | pesquisa em NDJSON; usa o índice e, com `live=true` (ou sem índice), percorre as pastas |
 | `GET /api/download?path=` | feito | descarregar ficheiro (anexo, nome UTF-8) |
-| `GET /api/index/status` | fase 2 | última indexação |
+| `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro |
 | `POST /login`, `POST /logout` | fase 3 | sessão |
 
 ### Respostas
@@ -37,11 +37,17 @@
 
 ```text
 {"type": "item", "name": "...", "path": "...", "unc": "...", "size": 123, "mtime": "...", ...}
-{"type": "end", "count": 9, "folders": 23506, "skipped": 167, "truncated": false, "timed_out": false, "elapsed": 19.9}
+{"type": "end", "source": "index", "reason": null, "index_built_at": "2026-12-13T11:22:14+00:00",
+ "count": 9, "folders": 0, "skipped": 0, "truncated": false, "timed_out": false, "elapsed": 0.002}
 ```
 
-`truncated` indica que havia mais resultados do que `limit`/`MAX_RESULTS`; `timed_out`, que a pesquisa
-passou `SEARCH_TIMEOUT_SECONDS`. Se o cliente desligar, a pesquisa pára e não há linha `end`.
+- `source`: `index` ou `live`. `reason` explica quando é `live` sem ter sido pedido (ex. índice ainda não
+  disponível). `index_built_at` só existe com `source=index`.
+- `folders` e `skipped` (pastas percorridas e ignoradas) só têm valor na pesquisa direta.
+- `truncated`: havia mais resultados do que `limit`/`MAX_RESULTS`. `timed_out`: a pesquisa direta passou
+  `SEARCH_TIMEOUT_SECONDS`. Se o cliente desligar a meio de uma pesquisa direta, ela pára e não há linha `end`.
+- No índice os resultados vêm **ordenados** (pastas primeiro, depois por nome); na pesquisa direta vêm pela
+  ordem do percurso.
 
 ### Erros
 
@@ -60,11 +66,13 @@ passou `SEARCH_TIMEOUT_SECONDS`. Se o cliente desligar, a pesquisa pára e não 
 
 ## Pesquisa
 
-- **Índice (por defeito):** o SMB é lento a percorrer pastas, por isso a pesquisa normal usa um índice.
-- **Direta (`fs.search`):** gerador com percurso iterativo (`os.scandir` e uma pilha), sem seguir symlinks.
+- **Índice (por defeito):** o SMB é lento a percorrer pastas, por isso a pesquisa normal usa o índice
+  (ver abaixo). Sem índice (ex. primeiro arranque), usa a direta automaticamente.
+- **Direta (`fs.search`, `live=true`):** gerador com percurso iterativo (`os.scandir` e uma pilha), sem seguir symlinks.
   Só faz `stat` aos ficheiros cujo nome já passou o filtro. Ignora pastas sem permissão (conta-as em
   `skipped`), pára se o cliente desligar e respeita `SearchLimits` (`MAX_RESULTS`, `SEARCH_TIMEOUT_SECONDS`).
-- Só devolve **ficheiros** (não pastas).
+- Devolve **pastas e ficheiros**. As pastas só entram quando não há filtro de extensões
+  (`SearchCriteria.includes_folders`); a pasta de partida nunca entra.
 - Filtros (`SearchCriteria`):
     - `q` sem `*`/`?`: parte do nome; com `*`/`?`: padrão sobre o nome inteiro (`fnmatch`). Ambos sem
       maiúsculas nem acentos (`fs.normalize`).
@@ -75,10 +83,52 @@ passou `SEARCH_TIMEOUT_SECONDS`. Se o cliente desligar, a pesquisa pára e não 
 
 ## Índice
 
-- SQLite em `INDEX_PATH`: `files(path, parent, name, ext, size, mtime, is_dir)`, índices em `ext`, `mtime`
-  e `parent`, e FTS5 com tokenizador `trigram` sobre o nome normalizado.
-- Indexação completa no arranque se não houver índice e depois a cada `REINDEX_MINUTES`, numa thread.
-- Escreve numa tabela nova e troca-a no fim: as pesquisas nunca veem um índice a meio.
+`app/index.py`. Um ficheiro SQLite em `INDEX_PATH` com:
+
+| Objeto | Conteúdo |
+|---|---|
+| `entries` | uma linha por pasta ou ficheiro: `path`, `parent`, `name`, `name_norm` (`fs.normalize`), `ext`, `is_dir`, `size`, `mtime` (epoch) |
+| índices | `path`, `(ext, mtime)`, `mtime` |
+| `names` | FTS5 *contentless* com tokenizador `trigram` sobre `name_norm` (`rowid` = `entries.id`) |
+| `meta` | `schema_version`, `built_at`, `duration`, `files`, `folders`, `skipped`, `root` |
+
+### Construção e troca
+
+- `build_index` percorre `ROOT_DIR` com `fs.read_folder` (o mesmo percurso da pesquisa direta), insere em
+  lotes de 5000 e só no fim cria os índices e o FTS.
+- Escreve **sempre um ficheiro novo** (`index.db.tmp`) e troca-o com `os.replace`. O ficheiro em uso nunca é
+  alterado: as pesquisas abrem-no só de leitura, sem bloqueios, e uma ligação aberta antes da troca continua
+  a ler o índice antigo completo. Se a indexação falhar ou for interrompida, o `.tmp` é apagado e fica o
+  índice anterior.
+- `index.db.lock` (`fcntl.flock`) garante uma só indexação de cada vez, mesmo com vários processos.
+- Mudar `schema_version` (estrutura nova) ou `ROOT_DIR` faz o indexador reconstruir logo.
+
+### Indexação periódica
+
+`Indexer` corre numa thread arrancada no `lifespan` da aplicação (se `INDEX_ENABLED`). Indexa no arranque se
+não houver índice válido e depois quando o índice tiver mais de `REINDEX_MINUTES`. Ao parar a aplicação,
+uma indexação em curso é interrompida.
+
+### Como a pesquisa usa o índice
+
+| Critério | SQL |
+|---|---|
+| parte do nome com 3+ caracteres | `id IN (SELECT rowid FROM names WHERE names MATCH '"texto"')` |
+| parte do nome com 1–2 caracteres | `instr(name_norm, ?) > 0` (o trigram precisa de 3) |
+| padrão `*`/`?` | `name_norm GLOB ?`, com o FTS a filtrar antes pelos pedaços fixos de 3+ caracteres |
+| extensões | `is_dir = 0 AND ext IN (...)` |
+| datas | `mtime >= início AND mtime < fim` (`SearchCriteria.mtime_bounds`) |
+| pasta de partida | `path > 'pasta/' AND path < 'pasta0'` (`'0'` é o carácter a seguir a `/`) |
+
+O teste `test_index_matches_live_search` garante que o índice devolve o mesmo que a pesquisa direta.
+
+### Medições (2026-12-13, partilha real, conta pessoal)
+
+| | |
+|---|---|
+| Indexação completa | 34 s (306 762 ficheiros, 23 672 pastas, 167 ignoradas) |
+| Tamanho do índice | 147 MB |
+| Pesquisas | 2–20 ms; 150–190 ms quando chegam às 5000 (ex. todos os PDF) |
 
 ## Segurança
 

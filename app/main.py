@@ -2,15 +2,18 @@
 
 import json
 import logging
-from collections.abc import Iterator
-from datetime import date
+import time
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 
-from app import config, fs
-from app.schemas import FolderContent
+from app import config, fs, index
+from app.schemas import Entry, FolderContent, IndexStatus
 
 logging.basicConfig(
     level=logging.DEBUG if config.DEBUG else logging.INFO,
@@ -18,7 +21,21 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title='Explorer', version='0.1.0')
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Arranca o indexador em segundo plano (se `INDEX_ENABLED`) e pára-o no fim."""
+    indexer = None
+    if config.INDEX_ENABLED:
+        indexer = index.Indexer(config.ROOT_DIR, config.INDEX_PATH, timedelta(minutes=config.REINDEX_MINUTES))
+        indexer.start()
+    app.state.indexer = indexer
+    yield
+    if indexer is not None:
+        indexer.stop()
+
+
+app = FastAPI(title='Explorer', version='0.1.0', lifespan=lifespan)
 
 PathParam = Annotated[str, Query(description='Caminho relativo à raiz, com `/` ou `\\`; vazio para a raiz.')]
 
@@ -94,17 +111,27 @@ def list_folder(builder: Builder, path: PathParam = '') -> FolderContent:
     return _list(builder, path, dirs_only=False)
 
 
-def _ndjson(builder: fs.EntryBuilder, path: str, criteria: fs.SearchCriteria, max_results: int) -> Iterator[str]:
-    """Linhas NDJSON: uma por resultado (`type=item`) e um resumo no fim (`type=end`)."""
+def _item(entry: Entry) -> str:
+    return json.dumps({'type': 'item', **entry.model_dump(mode='json')}, ensure_ascii=False) + '\n'
+
+
+def _end(**summary: object) -> str:
+    return json.dumps({'type': 'end', **summary}, ensure_ascii=False) + '\n'
+
+
+def _live_ndjson(
+    builder: fs.EntryBuilder, path: str, criteria: fs.SearchCriteria, max_results: int, reason: str | None
+) -> Iterator[str]:
+    """Pesquisa direta em NDJSON: uma linha por resultado (`type=item`) e um resumo no fim (`type=end`)."""
     stats = fs.SearchStats()
     try:
         for entry in fs.search(
             builder, path, criteria, fs.SearchLimits(max_results, config.SEARCH_TIMEOUT_SECONDS), stats
         ):
-            yield json.dumps({'type': 'item', **entry.model_dump(mode='json')}, ensure_ascii=False) + '\n'
+            yield _item(entry)
     finally:
         logger.info(
-            'Pesquisa em %r q=%r ext=%s: %d resultados, %d pastas, %.1fs',
+            'Pesquisa direta em %r q=%r ext=%s: %d resultados, %d pastas, %.1fs',
             path,
             criteria.query,
             sorted(criteria.extensions),
@@ -112,7 +139,37 @@ def _ndjson(builder: fs.EntryBuilder, path: str, criteria: fs.SearchCriteria, ma
             stats.folders,
             stats.elapsed,
         )
-    yield json.dumps({'type': 'end', **stats.__dict__}) + '\n'
+    yield _end(source='live', reason=reason, index_built_at=None, **asdict(stats))
+
+
+def _index_ndjson(
+    builder: fs.EntryBuilder, rel: str, criteria: fs.SearchCriteria, max_results: int, info: index.IndexInfo
+) -> Iterator[str]:
+    """Pesquisa no índice em NDJSON, no mesmo formato da pesquisa direta."""
+    started = time.monotonic()
+    entries, truncated = index.search_index(builder, config.INDEX_PATH, rel, criteria, max_results)
+    elapsed = round(time.monotonic() - started, 3)
+    logger.info(
+        'Pesquisa no índice em %r q=%r ext=%s: %d resultados, %.3fs',
+        rel,
+        criteria.query,
+        sorted(criteria.extensions),
+        len(entries),
+        elapsed,
+    )
+    for entry in entries:
+        yield _item(entry)
+    yield _end(
+        source='index',
+        reason=None,
+        index_built_at=info.built_at.isoformat(),
+        count=len(entries),
+        folders=0,
+        skipped=0,
+        truncated=truncated,
+        timed_out=False,
+        elapsed=elapsed,
+    )
 
 
 @app.get('/api/search')
@@ -126,12 +183,17 @@ def search(  # noqa: PLR0913, PLR0917
     date_from: Annotated[date | None, Query(alias='from', description='Modificado a partir de (AAAA-MM-DD).')] = None,
     date_to: Annotated[date | None, Query(alias='to', description='Modificado até (AAAA-MM-DD), inclusive.')] = None,
     limit: Annotated[int | None, Query(ge=1, description='Máximo de resultados (até MAX_RESULTS).')] = None,
+    live: Annotated[bool, Query(description='Pesquisa direta nas pastas, em vez do índice.')] = False,
 ) -> StreamingResponse:
-    """Pesquisa direta: percorre a pasta e as subpastas e devolve os ficheiros em streaming (NDJSON).
+    """Pesquisa pastas e ficheiros e devolve-os em NDJSON.
 
-    Cada linha é um objeto JSON: `{"type": "item", ...}` por ficheiro encontrado e, no fim,
-    `{"type": "end", "count", "folders", "skipped", "truncated", "timed_out", "elapsed"}`.
-    A pesquisa pára se o cliente desligar.
+    Por defeito usa o índice (rápido, mas com o estado da última indexação). Com `live=true`, ou
+    enquanto não existir índice, percorre as pastas no momento e envia os resultados à medida que os
+    encontra; essa pesquisa pára se o cliente desligar.
+
+    Cada linha é um objeto JSON: `{"type": "item", ...}` por resultado e, no fim, `{"type": "end",
+    "source", "reason", "index_built_at", "count", "folders", "skipped", "truncated", "timed_out",
+    "elapsed"}`. As pastas só entram quando não há filtro de extensões.
 
     Args:
         builder: Construtor de entradas.
@@ -141,6 +203,7 @@ def search(  # noqa: PLR0913, PLR0917
         date_from: Data de modificação mínima.
         date_to: Data de modificação máxima.
         limit: Máximo de resultados.
+        live: Pesquisa direta em vez do índice.
 
     Returns:
         Resposta `application/x-ndjson`.
@@ -166,7 +229,41 @@ def search(  # noqa: PLR0913, PLR0917
         raise HTTPException(status.HTTP_400_BAD_REQUEST, 'O caminho não é uma pasta.')
 
     max_results = min(limit or config.MAX_RESULTS, config.MAX_RESULTS)
-    return StreamingResponse(_ndjson(builder, path, criteria, max_results), media_type='application/x-ndjson')
+    media_type = 'application/x-ndjson'
+    if not live:
+        info = index.read_info(config.INDEX_PATH)
+        if info is not None:
+            rel = fs.to_relative(builder.root, folder)
+            return StreamingResponse(_index_ndjson(builder, rel, criteria, max_results, info), media_type=media_type)
+        reason = 'índice ainda não disponível'
+    else:
+        reason = None
+    return StreamingResponse(_live_ndjson(builder, path, criteria, max_results, reason), media_type=media_type)
+
+
+@app.get('/api/index/status')
+def index_status() -> IndexStatus:
+    """Estado do índice: última indexação e se está a indexar agora.
+
+    Returns:
+        Estado do índice.
+    """
+    info = index.read_info(config.INDEX_PATH)
+    indexer: index.Indexer | None = getattr(app.state, 'indexer', None)
+    return IndexStatus(
+        available=info is not None,
+        built_at=None if info is None else info.built_at.astimezone(config.TIMEZONE),
+        age_minutes=None if info is None else round(info.age().total_seconds() / 60, 1),
+        duration=None if info is None else info.duration,
+        files=None if info is None else info.files,
+        folders=None if info is None else info.folders,
+        skipped=None if info is None else info.skipped,
+        interval_minutes=config.REINDEX_MINUTES,
+        enabled=indexer is not None,
+        running=indexer is not None and indexer.running,
+        next_run=None if indexer is None or indexer.next_run is None else indexer.next_run.astimezone(config.TIMEZONE),
+        last_error=None if indexer is None else indexer.last_error,
+    )
 
 
 @app.get('/api/download')

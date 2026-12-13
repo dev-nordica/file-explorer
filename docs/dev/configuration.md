@@ -12,7 +12,8 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `TIMEZONE` | `Europe/Lisbon` | fuso das datas devolvidas e dos filtros de data |
 | `UNC_PREFIX` | vazio | prefixo mostrado no lugar de `ROOT_DIR`, ex. `\\ndgfs01\DATA$` |
 | `INDEX_PATH` | `var/index.db` | ficheiro SQLite do índice |
-| `REINDEX_MINUTES` | `60` | intervalo entre indexações |
+| `REINDEX_MINUTES` | `30` | idade máxima do índice antes de nova indexação |
+| `INDEX_ENABLED` | `True` | indexação em segundo plano neste processo (desligada nos testes) |
 | `MAX_RESULTS` | `5000` | máximo de resultados por pesquisa (o parâmetro `limit` só pode baixar) |
 | `SEARCH_TIMEOUT_SECONDS` | `120` | tempo máximo de uma pesquisa direta |
 

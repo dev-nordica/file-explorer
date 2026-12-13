@@ -127,7 +127,11 @@ def test_parse_extensions(values, expected):
 
 def test_search_part_of_name_ignores_case_and_accents(builder):
     found, _ = _search(builder, query='RELATORIO')
-    assert found == ['Relatórios/relatório anual 2026.docx', 'Relatórios/sub/relatorio_2026_final.pdf']
+    assert found == [
+        'Relatórios',
+        'Relatórios/relatório anual 2026.docx',
+        'Relatórios/sub/relatorio_2026_final.pdf',
+    ]
 
 
 def test_search_wildcards(builder):
@@ -206,3 +210,22 @@ def test_criteria_is_empty():
     assert fs.SearchCriteria().is_empty
     assert fs.SearchCriteria(query='  ').is_empty
     assert not fs.SearchCriteria(date_from=date(2026, 1, 1)).is_empty
+
+
+def test_search_includes_folders_without_extension_filter(builder):
+    stats = fs.SearchStats()
+    criteria = fs.SearchCriteria(query='fatur', tz=builder.tz)
+    found = list(fs.search(builder, '', criteria, fs.SearchLimits(MANY, NO_TIMEOUT), stats))
+    folders = [e.path for e in found if e.is_dir]
+    assert folders == ['Faturas']
+    assert all(e.size is None for e in found if e.is_dir)
+
+
+def test_search_extension_filter_excludes_folders(builder):
+    found, _ = _search(builder, query='fatur', extensions=frozenset({'pdf'}))
+    assert 'Faturas' not in found
+
+
+def test_search_does_not_include_start_folder(builder):
+    found, _ = _search(builder, path='Faturas', query='fatur')
+    assert 'Faturas' not in found

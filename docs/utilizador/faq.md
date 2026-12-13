@@ -1,8 +1,8 @@
 # Perguntas frequentes
 
 **Não encontro um ficheiro que sei que existe.**
-Se foi criado ou alterado há pouco tempo, o índice ainda pode não o ter. Use a pesquisa em tempo real
-ou espere pela próxima atualização do índice. Se mesmo assim não aparecer, a pasta pode não estar
+Se foi criado há menos de 30 minutos, o índice ainda pode não o ter. Use a pesquisa em tempo real, ou abra
+a pasta onde ele está: a navegação pelas pastas mostra sempre o estado atual. Se mesmo assim não aparecer, a pasta pode não estar
 acessível à conta da ferramenta: fale com o IT.
 
 **Posso alterar ou apagar ficheiros?**
@@ -13,3 +13,8 @@ Confirme que está na rede da empresa ou ligado à VPN.
 
 **A pesquisa diz que há mais resultados do que os mostrados.**
 Há um limite de resultados por pesquisa. Escolha uma pasta mais específica ou acrescente filtros.
+
+**Apareceu um ficheiro que já foi apagado.**
+A pesquisa rápida usa um índice atualizado a cada 30 minutos. Se o ficheiro foi apagado (ou mudou de nome
+ou de pasta) depois disso, ainda aparece, mas ao descarregá-lo a ferramenta diz que não o encontra. Na
+atualização seguinte desaparece.

@@ -19,6 +19,8 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-12 | Desenvolvimento no `nordica-python`, código só no volume | o mesmo modelo do projeto `api` |
 | 2026-12-12 | Partilha montada por volume Docker CIFS, só leitura, com `FS_*` no `.env` do compose | sem `sudo` nem `cifs-utils` no host; a partilha definitiva ainda não está decidida |
 | 2026-12-12 | Conta de serviço de domínio dedicada, só leitura | todos os utilizadores veem o que essa conta lê |
+| 2026-12-13 | Índice também com pastas; pastas nos resultados só sem filtro de extensões | encontrar pastas pelo nome (ex. "Viana do Castelo") |
+| 2026-12-13 | Reindexação a cada 30 min, sempre completa, num ficheiro novo trocado com `os.replace` | o Linux não recebe avisos de alterações numa partilha SMB; a indexação completa demora ~34 s |
 | 2026-12-13 | Git no container com a chave GitHub do servidor montada e `IdentityAgent none` | o agente do VS Code não respondia; a chave do servidor já tinha acesso (`nordica-dev`) |
 | 2026-12-12 | Documentação funcional (`utilizador/`) e técnica (`dev/`) separadas, com Zensical | o mesmo modelo do projeto `api` |
 
@@ -28,7 +30,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 |---|---|---|
 | 0 | projeto uv, ruff, taskipy, CLAUDE.md, documentação, montagem da partilha | feita, exceto a conta de serviço (montada com conta pessoal) |
 | 1 | `fs.py`: `/api/tree`, `/api/list`, `/api/download`, pesquisa direta, testes | feita (2026-12-12) |
-| 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | por fazer |
+| 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | feita (2026-12-13) |
 | 3 | interface estilo Explorer e login | por fazer |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
 
@@ -59,3 +61,8 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 - **2026-12-13**: repositório `nordica-dev/file-explorer` criado (commit inicial). O push ficava parado por
   causa do agente SSH do VS Code; montada no `nordica-python` a chave GitHub do servidor com `ssh/config`
   próprio (compose anterior em `docker-compose.yml.bak-20261213`). `GET /` redireciona para `/docs`.
+- **2026-12-13**: fase 2. `app/index.py` (construção num ficheiro novo + `os.replace`, bloqueio com `flock`,
+  FTS5 trigram, `Indexer` em thread no `lifespan`), `/api/search` usa o índice (`live=true` para a direta;
+  sem índice cai na direta), `/api/index/status`. Pastas nos resultados (índice e direta). Novas variáveis
+  `INDEX_ENABLED`; `REINDEX_MINUTES` passa a 30. 102 testes, incluindo índice = pesquisa direta. Partilha
+  real: indexação 34 s, 147 MB, pesquisas 2–190 ms.

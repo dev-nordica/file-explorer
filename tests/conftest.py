@@ -66,10 +66,12 @@ def builder(tree: Path) -> fs.EntryBuilder:
 
 @pytest.fixture
 def client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    """Cliente HTTP da aplicação, com `ROOT_DIR` na árvore de teste."""
+    """Cliente HTTP da aplicação, com `ROOT_DIR` na árvore de teste e o índice numa pasta temporária (sem indexador)."""
     monkeypatch.setattr(config, 'ROOT_DIR', tree)
     monkeypatch.setattr(config, 'UNC_PREFIX', UNC)
     monkeypatch.setattr(config, 'TIMEZONE', TZ)
+    monkeypatch.setattr(config, 'INDEX_PATH', tree.parent / 'var' / 'index.db')
+    monkeypatch.setattr(config, 'INDEX_ENABLED', False)
     return TestClient(app)
 
 

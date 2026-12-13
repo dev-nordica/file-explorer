@@ -1,0 +1,3 @@
+# Índice
+
+::: app.index

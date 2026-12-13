@@ -90,4 +90,5 @@ nav:
       - Configuração: reference/config.md
       - Aplicação: reference/main.md
       - Ficheiros: reference/fs.md
+      - Índice: reference/index_.md
       - Modelos de resposta: reference/schemas.md

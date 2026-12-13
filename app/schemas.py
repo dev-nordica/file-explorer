@@ -45,3 +45,35 @@ class FolderContent(BaseModel):
     unc: str | None
     entries: list[Entry]
     skipped: int = 0
+
+
+class IndexStatus(BaseModel):
+    """Estado do índice.
+
+    Attributes:
+        available: Há um índice pronto a usar.
+        built_at: Fim da última indexação (fuso `TIMEZONE`).
+        age_minutes: Minutos desde a última indexação.
+        duration: Duração da última indexação, em segundos.
+        files: Ficheiros no índice.
+        folders: Pastas no índice.
+        skipped: Pastas que não foi possível ler na última indexação.
+        interval_minutes: Intervalo entre indexações (`REINDEX_MINUTES`).
+        enabled: O indexador em segundo plano está ativo neste processo.
+        running: Está a indexar agora.
+        next_run: Próxima indexação prevista.
+        last_error: Erro da última indexação, se falhou.
+    """
+
+    available: bool
+    built_at: datetime | None
+    age_minutes: float | None
+    duration: float | None
+    files: int | None
+    folders: int | None
+    skipped: int | None
+    interval_minutes: int
+    enabled: bool
+    running: bool
+    next_run: datetime | None
+    last_error: str | None

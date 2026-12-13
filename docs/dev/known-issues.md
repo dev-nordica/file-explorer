@@ -17,6 +17,12 @@
 - **Logs em `DEBUG=True`**: cada pasta sem permissão gera uma linha `DEBUG`. Em produção, `DEBUG=False`.
 - **Agente SSH do VS Code**: não respondia e deixava o `git push` parado. Resolvido com a chave do
   servidor montada e `IdentityAgent none` (ver [Infraestrutura](infrastructure.md#acesso-ao-github)).
+- **Índice com até 30 minutos de atraso**: ficheiros novos não aparecem e apagados ainda aparecem na
+  pesquisa por índice. A navegação, o download e `live=true` usam sempre o estado real.
+- **Tamanho do índice**: 147 MB para ~330 mil entradas, sobretudo o FTS trigram. Durante a indexação há
+  dois ficheiros (o atual e o `.tmp`): prever o dobro em disco.
+- **`uvicorn --reload`**: cada recarga arranca um indexador novo; como o índice continua válido, não
+  reconstrói. Uma recarga a meio de uma indexação interrompe-a (fica o índice anterior).
 - **Permissões únicas**: todos os utilizadores veem o que a conta de serviço lê. As permissões NTFS
   de cada pessoa não são aplicadas.
 - **Container partilhado**: alterar o compose do `nordica-python` interrompe a API.

@@ -12,7 +12,8 @@ UNC_PREFIX: str = config('UNC_PREFIX', default='')
 TIMEZONE: ZoneInfo = ZoneInfo(config('TIMEZONE', default='Europe/Lisbon'))
 
 INDEX_PATH: Path = Path(config('INDEX_PATH', default='var/index.db'))
-REINDEX_MINUTES: int = config('REINDEX_MINUTES', default=60, cast=int)
+REINDEX_MINUTES: int = config('REINDEX_MINUTES', default=30, cast=int)
+INDEX_ENABLED: bool = config('INDEX_ENABLED', default=True, cast=bool)
 
 MAX_RESULTS: int = config('MAX_RESULTS', default=5000, cast=int)
 SEARCH_TIMEOUT_SECONDS: int = config('SEARCH_TIMEOUT_SECONDS', default=120, cast=int)

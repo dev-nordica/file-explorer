@@ -5,6 +5,8 @@ from http import HTTPStatus
 
 import pytest
 
+from app import config, index
+
 
 def _lines(response):
     return [json.loads(line) for line in response.text.splitlines() if line]
@@ -115,3 +117,61 @@ def test_download_errors(client, path, expected):
 
 def test_download_requires_path(client):
     assert client.get('/api/download').status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+# --- índice -------------------------------------------------------------------
+
+
+def _build(tree):
+    return index.build_index(tree, config.INDEX_PATH)
+
+
+def test_search_without_index_falls_back_to_live(client):
+    end = _lines(client.get('/api/search', params={'q': 'fatura'}))[-1]
+    assert end['source'] == 'live'
+    assert end['reason']
+    assert end['index_built_at'] is None
+
+
+def test_search_uses_index_when_available(client, tree):
+    _build(tree)
+    lines = _lines(client.get('/api/search', params={'q': 'fatur'}))
+    end = lines[-1]
+    assert end['source'] == 'index'
+    assert end['index_built_at']
+    items = lines[:-1]
+    assert items[0]['name'] == 'Faturas'
+    assert items[0]['is_dir']
+    assert end['count'] == len(items)
+
+
+def test_search_live_param_skips_index(client, tree):
+    _build(tree)
+    end = _lines(client.get('/api/search', params={'q': 'fatura', 'live': 'true'}))[-1]
+    assert end['source'] == 'live'
+    assert end['reason'] is None
+
+
+def test_search_index_with_path(client, tree):
+    _build(tree)
+    lines = _lines(client.get('/api/search', params={'q': 'relat', 'path': '\\Relatórios\\'}))
+    assert sorted(i['path'] for i in lines[:-1]) == [
+        'Relatórios/relatório anual 2026.docx',
+        'Relatórios/sub/relatorio_2026_final.pdf',
+    ]
+
+
+def test_index_status_without_index(client):
+    body = client.get('/api/index/status').json()
+    assert body['available'] is False
+    assert body['enabled'] is False
+    assert body['running'] is False
+
+
+def test_index_status_with_index(client, tree):
+    info = _build(tree)
+    body = client.get('/api/index/status').json()
+    assert body['available'] is True
+    assert body['files'] == info.files
+    assert body['folders'] == info.folders
+    assert body['age_minutes'] is not None
