@@ -55,7 +55,7 @@
   --logo-bar-height: 24px;
 }
 
-/* --- página de login: neutra, com as duas marcas (a empresa só se sabe depois de entrar) --- */
+/* --- página de login: neutra; as duas marcas estão na imagem de fundo (a empresa só se sabe depois de entrar) */
 :root[data-company="mixed"] {
   --ink: #1f1f1f;
   --accent: light-dark(#262626, #e6e6e6);
@@ -386,13 +386,31 @@ li.leaf > .node .toggle { visibility: hidden; }
   :root:not([data-theme="light"]) .theme-btn::before { content: "\2600"; }
 }
 
+/* fundo com as duas marcas (canto superior direito da imagem); à direita para os logótipos nunca serem
+   cortados, e o cartão no espaço livre entre as azeitonas e os logótipos */
 body.login-page {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 20px;
-  background: var(--bg-soft);
+  padding: 16px;
+  background: url("/static/brand/login-fundo.jpg") right center / cover no-repeat #f4f3f0;
+}
+:root[data-theme="dark"] body.login-page {
+  background-image: linear-gradient(rgb(0 0 0 / 55%), rgb(0 0 0 / 55%)), url("/static/brand/login-fundo.jpg");
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.login-page {
+    background-image: linear-gradient(rgb(0 0 0 / 55%), rgb(0 0 0 / 55%)), url("/static/brand/login-fundo.jpg");
+  }
+}
+@media (width >= 900px) {
+  body.login-page { padding-left: 20vw; }  /* centro do cartão a ~60% da largura */
+}
+@media (width < 900px) {
+  /* ecrã estreito: os logótipos ocupam o topo (até ~35% da altura); o cartão fica por baixo */
+  body.login-page { justify-content: flex-start; padding-top: max(16px, 38vh); }
 }
 
 .login-box {
@@ -412,18 +430,6 @@ body.login-page {
   inset: 0 0 auto;
   height: 4px;
   background: linear-gradient(90deg, #da7f30 50%, #00ac94 50%);
-}
-.login-logos { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 0 0 18px; }
-.login-logos .divider { width: 1px; height: 44px; background: var(--border); }
-.login-logo { display: block; height: 56px; background: center / contain no-repeat; }
-/* tamanhos mínimos: ICA com assinatura 90 px, Nordigal principal sem assinatura 73 px */
-.login-logo.ica { width: 114px; background-image: url("/static/brand/ica/login-positivo.png"); }
-.login-logo.nordigal { width: 94px; background-image: url("/static/brand/nordigal/login-positivo.png"); }
-:root[data-theme="dark"] .login-logo.ica { background-image: url("/static/brand/ica/login-negativo.png"); }
-:root[data-theme="dark"] .login-logo.nordigal { background-image: url("/static/brand/nordigal/login-negativo.png"); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .login-logo.ica { background-image: url("/static/brand/ica/login-negativo.png"); }
-  :root:not([data-theme="light"]) .login-logo.nordigal { background-image: url("/static/brand/nordigal/login-negativo.png"); }
 }
 .login-box h1 { margin: 0; font-size: 20px; font-weight: 500; text-align: center; }
 .login-subtitle { margin: 4px 0 22px; color: var(--muted); text-align: center; }

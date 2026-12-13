@@ -230,8 +230,14 @@ def test_company_comes_from_the_user(anon_client):
 
 
 def test_login_page_is_neutral(anon_client):
-    """Sem sessão não se sabe a empresa: a página de login é neutra e mostra as duas marcas."""
+    """Sem sessão não se sabe a empresa: a página de login é neutra (as marcas estão no fundo)."""
     html = anon_client.get('/login').text
     assert '<html lang="pt-PT" data-company="mixed">' in html
-    assert 'login-logo ica' in html
-    assert 'login-logo nordigal' in html
+    assert '/static/brand/ica/' not in html
+    assert '/static/brand/nordigal/' not in html
+
+
+def test_login_background_is_public(anon_client):
+    response = anon_client.get('/static/brand/login-fundo.jpg')
+    assert response.status_code == HTTPStatus.OK
+    assert response.headers['content-type'] == 'image/jpeg'

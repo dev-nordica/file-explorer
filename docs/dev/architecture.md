@@ -222,12 +222,15 @@ A interface usa a identidade da empresa do utilizador: **ICA** (por omissão) ou
   passam a `ica` (`auth.normalize_company`). A lista está em `auth.COMPANIES`.
 - **Como chega à página**: `GET /` serve `index.html` com `<html data-company="...">` (função `_page` em
   `main.py`), por isso a página abre logo com as cores certas. A página de login ainda não sabe quem é o
-  utilizador, por isso é **neutra** (`<html data-company="mixed">`): os dois logótipos lado a lado, uma faixa
-  metade laranja, metade verde, botão cinzento e o ícone genérico de pasta no separador. Depois de entrar,
+  utilizador, por isso é **neutra** (`<html data-company="mixed">`): fundo com a imagem
+  `static/brand/login-fundo.jpg` (fornecida pela empresa, com os logótipos das duas marcas no canto superior
+  direito), cartão no espaço livre a ~60% da largura, faixa metade laranja, metade verde, botão cinzento e o
+  ícone genérico de pasta no separador. A imagem fica alinhada à direita para os logótipos nunca serem
+  cortados; no tema escuro é escurecida. Depois de entrar,
   cada utilizador vê a sua empresa. `theme.js` troca o ícone do separador para o da empresa.
 - **O que muda**: só variáveis no topo de `app.css`, num bloco por empresa (`:root` para a ICA,
   `:root[data-company="nordigal"]`). As regras usam `--accent`, `--on-accent`, `--ink`, `--bar-*`, `--font` e
-  `--logo-*`. Os logótipos são fundos CSS (`.brand-logo`, `.login-logo`), para mudarem sem tocar no HTML.
+  `--logo-*`. Os logótipos são fundos CSS (`.brand-logo`), para mudarem sem tocar no HTML.
 
 | | ICA (brandbook 2025) | Nordigal (normas gráficas 2020) |
 |---|---|---|
@@ -235,13 +238,12 @@ A interface usa a identidade da empresa do utilizador: **ICA** (por omissão) ou
 | Destaque (botões, seleção, pastas) | laranja `#da7f30`, texto preto (7:1) | verde `#00AC94`, texto azul escuro (5,6:1) |
 | Tipo de letra | Roboto (o brandbook admite-a para usos administrativos; a principal é a Sora) | Barlow (a institucional) |
 | Logótipo na barra | sem assinatura, negativo, 65 px (mínimo 46 px) | horizontal, 1 cor negativo, 116 px (mínimo 108 px) |
-| Logótipo no login (os dois lado a lado) | com assinatura, 114 px (mínimo 90 px), positivo/negativo conforme o tema | principal sem assinatura, 94 px (mínimo 73 px; com assinatura exige 338 px) |
 | Ícone do separador | ícone (velas) isolado, permitido no brandbook | símbolo isolado |
 
 - **Ficheiros**: os logótipos são os PNG oficiais das pastas de Marketing
   (`DEPARTAMENTOS/MARKETING/ICA/LOGOTIPOS ICA/LOGOTIPO 2025` e `.../NORDIGAL/LOGOTIPOS NORDIGAL/LOGOTIPO`),
   só recortados e reduzidos, em `static/brand/<empresa>/` com os mesmos nomes nas duas
-  (`logo-negativo.png`, `login-positivo.png`, `login-negativo.png`, `icone-64.png`, `icone-180.png`). Os dois
+  (`logo-negativo.png`, `icone-64.png`, `icone-180.png`). Os dois
   manuais proíbem redesenhar ou recolorir os logótipos. As fontes vêm de `.../FONTES`, reduzidas ao subconjunto
   latino em woff2 (cerca de 30 KB cada); o browser só descarrega as da empresa em uso. A licença (SIL OFL 1.1)
   está em `static/fonts/OFL.txt` e tem de acompanhar as fontes.

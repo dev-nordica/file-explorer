@@ -103,5 +103,6 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   Na partilha: 1 147 ficheiros a menos no índice (108 779), indexação em 16,2 s. 196 testes.
 - **2026-12-13**: login misto e dois utilizadores de teste. A página de login é neutra (`data-company="mixed"`), com
   os logótipos da ICA e da Nordigal. `AUTH_MOCK_USERS` substitui `AUTH_MOCK_USERNAME`/`PASSWORD`/`COMPANY`;
-  o `.env` tem `ica` e `nordigal`. 199 testes. Verificado no browser com os dois utilizadores. Falta a imagem
-  de fundo do login, à espera do ficheiro.
+  o `.env` tem `ica` e `nordigal`. 199 testes. Verificado no browser com os dois utilizadores. 
+- **2026-12-13**: imagem de fundo no login (fornecida pelo utilizador, já com as duas marcas); os logótipos saíram
+  do cartão para não aparecerem duplicados; em ecrãs estreitos o cartão fica por baixo deles. 200 testes.
