@@ -80,11 +80,32 @@ docker exec nordica-python touch /data/x  # deve falhar (só leitura)
 As opções de um volume ficam gravadas quando é criado: mudar o `.env` não chega, é preciso apagar o
 volume (não apaga nada na partilha).
 
+## Acesso ao GitHub
+
+O container usa a chave SSH do servidor, montada só de leitura pelo compose do `nordica-python`:
+
+| Host (`~/infra/config-docker-dev/python`) | Container |
+|---|---|
+| `/home/dockeruser1/.ssh/github_ed25519` | `/home/nordica/.ssh/github_ed25519` |
+| `ssh/config` | `/home/nordica/.ssh/config` |
+| `ssh/known_hosts_github` | `/home/nordica/.ssh/known_hosts_github` |
+
+O `ssh/config` aplica-se só ao `github.com`: usa essa chave (`IdentitiesOnly yes`), as chaves públicas do
+GitHub em `known_hosts_github`, e **não usa o agente** (`IdentityAgent none`).
+
+!!! warning "Porquê sem agente"
+    O VS Code reencaminha um agente SSH para o container (`SSH_AUTH_SOCK=/tmp/vscode-ssh-auth-*.sock`).
+    A 2026-12-13 esse agente não respondia e o `ssh` ficava à espera sem fim: `git push` e `git fetch`
+    pareciam travados, sem mensagem de erro. Com `IdentityAgent none` o ssh nunca o consulta.
+
+Testar: `ex ssh -T git@github.com` deve responder `Hi nordica-dev!`.
+
 ## Requisitos de rede
 
 | De | Para | Porta | Estado |
 |---|---|---|---|
 | NDGDKR (e container) | ndgfs01 10.250.30.11 | TCP 445 | aberta (verificado a 2026-12-12) |
+| NDGDKR (e container) | github.com | TCP 22 | aberta (verificado a 2026-12-13) |
 | Utilizadores e VPN | NDGDKR | TCP 443 | fase 4 |
 
 ## Produção (fase 4)

@@ -19,13 +19,14 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-12 | Desenvolvimento no `nordica-python`, código só no volume | o mesmo modelo do projeto `api` |
 | 2026-12-12 | Partilha montada por volume Docker CIFS, só leitura, com `FS_*` no `.env` do compose | sem `sudo` nem `cifs-utils` no host; a partilha definitiva ainda não está decidida |
 | 2026-12-12 | Conta de serviço de domínio dedicada, só leitura | todos os utilizadores veem o que essa conta lê |
+| 2026-12-13 | Git no container com a chave GitHub do servidor montada e `IdentityAgent none` | o agente do VS Code não respondia; a chave do servidor já tinha acesso (`nordica-dev`) |
 | 2026-12-12 | Documentação funcional (`utilizador/`) e técnica (`dev/`) separadas, com Zensical | o mesmo modelo do projeto `api` |
 
 ## Fases
 
 | Fase | Conteúdo | Estado |
 |---|---|---|
-| 0 | projeto uv, ruff, taskipy, CLAUDE.md, documentação, montagem da partilha | feita, exceto: conta de serviço (montada com conta pessoal) e git no host |
+| 0 | projeto uv, ruff, taskipy, CLAUDE.md, documentação, montagem da partilha | feita, exceto a conta de serviço (montada com conta pessoal) |
 | 1 | `fs.py`: `/api/tree`, `/api/list`, `/api/download`, pesquisa direta, testes | feita (2026-12-12) |
 | 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | por fazer |
 | 3 | interface estilo Explorer e login | por fazer |
@@ -55,3 +56,6 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   variáveis `TIMEZONE` e `SEARCH_TIMEOUT_SECONDS`. 62 testes (árvore temporária, `..`, symlinks, permissões,
   datas no fuso de Lisboa, limites). Na partilha real: listar 0,01–0,1 s; pesquisa na partilha toda ~20 s
   (23 506 pastas, 167 sem permissão); download de nome com acentos OK. A pesquisa ainda é sempre direta.
+- **2026-12-13**: repositório `nordica-dev/file-explorer` criado (commit inicial). O push ficava parado por
+  causa do agente SSH do VS Code; montada no `nordica-python` a chave GitHub do servidor com `ssh/config`
+  próprio (compose anterior em `docker-compose.yml.bak-20261213`). `GET /` redireciona para `/docs`.

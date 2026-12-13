@@ -30,7 +30,11 @@ Servidor Linux NDGDKR (10.250.30.23, Docker, rede nordica-dev-net)
 - **O código vive só dentro do container**, em `/projects/explorer` (no host:
   `/var/lib/docker/volumes/nordica-python-projects/_data/explorer`, acesso com `sudo`). Nada é espelhado
   na máquina Windows. Os ficheiros são criados e editados por `docker exec` / `tar` através do SSH.
-- O container não tem `git`, nem `python` fora do uv: usar sempre `uv run`. O git corre no host.
+- O container não tem `python` fora do uv: usar sempre `uv run`.
+- **Git corre no container.** Repositório `git@github.com:nordica-dev/file-explorer.git`, branch `main`.
+  O acesso ao GitHub usa a chave do servidor (`~/.ssh/github_ed25519`, conta `nordica-dev`), montada só de
+  leitura com um `~/.ssh/config` que desliga o agente (`IdentityAgent none`): o agente reencaminhado pelo
+  VS Code pode não responder e deixar `git push`/`fetch` parados.
 - Acesso do Windows: `ssh servidor-linux` (alias em `~/.ssh/config`, com a chave
   `~/.ssh/servidores/ubuntu_docker`). O contexto Docker `remote-docker-python` aponta para o IP sem essa
   chave e falha com `Permission denied (publickey)`.

@@ -15,6 +15,8 @@
 - **Pesquisa direta lenta na partilha toda**: ~20 s. A fase 2 (índice) resolve; até lá, pesquisar numa
   subpasta.
 - **Logs em `DEBUG=True`**: cada pasta sem permissão gera uma linha `DEBUG`. Em produção, `DEBUG=False`.
+- **Agente SSH do VS Code**: não respondia e deixava o `git push` parado. Resolvido com a chave do
+  servidor montada e `IdentityAgent none` (ver [Infraestrutura](infrastructure.md#acesso-ao-github)).
 - **Permissões únicas**: todos os utilizadores veem o que a conta de serviço lê. As permissões NTFS
   de cada pessoa não são aplicadas.
 - **Container partilhado**: alterar o compose do `nordica-python` interrompe a API.

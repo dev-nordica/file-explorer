@@ -51,8 +51,13 @@ uvicorn mostra quer dizer "todas as interfaces" do container, não é um endere�
 
 ## Git
 
-O container não tem `git`: o git corre no host, na pasta
-`/var/lib/docker/volumes/nordica-python-projects/_data/explorer` (com `sudo`).
+O git corre **dentro do container** (terminal do VS Code ou `ex git ...`).
+
+- Repositório: `git@github.com:nordica-dev/file-explorer.git`, branch `main`.
+- O acesso ao GitHub usa a chave do servidor `~/.ssh/github_ed25519` (conta `nordica-dev`), montada só de
+  leitura no container com um `ssh config` próprio. Ver [Infraestrutura](infrastructure.md#acesso-ao-github).
+- A identidade (`user.name`, `user.email`) vem do VS Code, que copia o `~/.gitconfig` do Windows ao ligar.
+  Num `docker exec` sem VS Code, não há identidade: configurar com `git config --global` se for preciso.
 
 ## Copiar ficheiros para o container
 
