@@ -12,6 +12,7 @@ const el = {
   tree: $('tree'), banner: $('banner'), table: $('list'), tbody: document.querySelector('#list tbody'),
   empty: $('empty'), count: $('status-count'), actions: $('actions'), open: $('btn-open'),
   openFolder: $('btn-open-folder'), copy: $('btn-copy'), indexStatus: $('status-index'), toast: $('toast'),
+  userName: $('user-name'), logout: $('btn-logout'),
 };
 
 // --- tipos e ícones -------------------------------------------------------------
@@ -98,8 +99,18 @@ async function errorFrom(response) {
   return new ApiError(response.status, message);
 }
 
+// Todos os pedidos à API passam por aqui: sem sessão (401), volta ao login mantendo a pasta/pesquisa no endereço.
+async function apiFetch(url, options = {}) {
+  const response = await fetch(url, options);
+  if (response.status === 401) {
+    location.replace(`/login${location.hash}`);
+    throw new ApiError(401, 'Sessão terminada.');
+  }
+  return response;
+}
+
 async function getJson(url, signal) {
-  const response = await fetch(url, { signal });
+  const response = await apiFetch(url, { signal });
   if (!response.ok) throw await errorFrom(response);
   return response.json();
 }
@@ -332,7 +343,7 @@ async function runSearch(state, preview = false) {
   };
 
   try {
-    const response = await fetch(apiUrl('/api/search', params), { signal: ctrl.signal });
+    const response = await apiFetch(apiUrl('/api/search', params), { signal: ctrl.signal });
     if (!response.ok) throw await errorFrom(response);
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = '';
@@ -640,7 +651,7 @@ function openEntry(entry) {
 async function download(entry) {
   const url = apiUrl('/api/download', { path: entry.path });
   // Confirma primeiro que o ficheiro ainda existe: um resultado do índice pode ter até 30 min.
-  const check = await fetch(url, { method: 'HEAD' });
+  const check = await apiFetch(url, { method: 'HEAD' });
   if (check.status === 404) {
     toast('O ficheiro já não existe: foi apagado, movido ou mudou de nome depois da última atualização do índice.', true);
     return;
@@ -852,6 +863,25 @@ async function refreshIndexStatus() {
 
 // --- arranque -------------------------------------------------------------------------------
 
+async function showUser() {
+  try {
+    const user = await getJson('/api/auth/me');
+    el.userName.textContent = user.full_name || user.username;
+    el.userName.title = user.username;
+  } catch {
+    // sem sessão: apiFetch já levou para o login
+  }
+}
+
+el.logout.addEventListener('click', async () => {
+  stopSearch();
+  try {
+    await fetch('/api/auth/logout', { method: 'POST' });
+  } finally {
+    location.replace('/login');
+  }
+});
+
 async function start() {
   history.replaceState({ pos: histPos }, '', location.hash || '#');
   try {
@@ -865,9 +895,11 @@ async function start() {
     li.setAttribute('aria-expanded', 'true');
     li.querySelector(':scope > ul').hidden = false;
   } catch (error) {
+    if (error.status === 401) return;
     showBanner(`Não foi possível ler a partilha: ${error.message}`, true);
   }
   show(stateFromHash());
+  showUser();
   refreshIndexStatus();
   setInterval(refreshIndexStatus, 60_000);
 }

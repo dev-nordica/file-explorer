@@ -3,8 +3,8 @@
 Guia técnico para quem mantém e evolui o Explorer.
 
 !!! warning "Estado do projeto"
-    Fase 3 (interface) concluída: navegação, pesquisa por índice ou em tempo real e download no browser.
-    Falta o login.
+    Fase 3 concluída: interface no browser e login (por agora com um utilizador de teste; depois, o login da
+    API).
     A partilha
     `\\ndgfs01\DATA$` está montada em `/data` no `nordica-python` (só leitura). Ver o [Roadmap](roadmap.md).
 
@@ -26,7 +26,7 @@ app/
 ├── fs.py       # listar, pesquisa direta, validação de caminhos
 ├── index.py    # índice SQLite FTS5 e indexação periódica
 ├── blocked.py  # pastas proibidas (config/blocked.json)
-└── auth.py     # (a seguir) login
+└── auth.py     # login: validação, sessão, limite de tentativas
 static/         # interface HTML/CSS/JS, sem build
 tests/
 docs/           # esta documentação

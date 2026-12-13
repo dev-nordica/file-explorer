@@ -79,6 +79,9 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
   Escreve numa tabela nova e troca-a no fim. Pela latência do SMB, a pesquisa usa o índice por defeito.
 - `app/main.py`: rotas `/api/tree`, `/api/list`, `/api/search` (NDJSON; índice por defeito, `live=true` para
   a direta), `/api/download` (GET e HEAD), `/api/index/status`; `/` serve `static/index.html`. Login a seguir.
+- `app/auth.py`: login. `Authenticator` (hoje `MockAuthenticator` do `.env`; depois o login da API), sessão em
+  cookie assinado com `SECRET_KEY`, `LoginLimiter`. O middleware `require_login` em `main.py` protege tudo
+  exceto `PUBLIC_PATHS` e `/static/`. Nos testes, `client` já tem sessão; `anon_client` não.
 - `app/blocked.py`: pastas proibidas (`config/blocked.json`, fora do git). Entram pelo `EntryBuilder.blocked`:
   todo o caminho passa por `fs.resolve_path(..., blocked)`; listagem, pesquisa e índice saltam essas pastas.
   JSON inválido = 503 (falhar fechado).

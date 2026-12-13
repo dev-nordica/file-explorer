@@ -25,8 +25,13 @@
   reconstrói. Uma recarga a meio de uma indexação interrompe-a (fica o índice anterior).
 - **Pastas proibidas iguais para todos**: até haver login, a lista é global. Quem tiver acesso à partilha
   pelo Windows continua a ver essas pastas lá; o bloqueio é só nesta aplicação.
-- **Sem login**: até à fase 3b, qualquer pessoa que chegue à porta vê e descarrega tudo o que a conta de
-  serviço lê. Não publicar fora do túnel de desenvolvimento antes do login.
+- **Login de teste**: por agora há um só utilizador (`AUTH_BACKEND=mock`), partilhado por quem testa. Não
+  publicar na rede assim: falta ligar ao login da API.
+- **Limite de tentativas em memória**: perde-se ao reiniciar e não é partilhado entre processos. Atrás de um
+  proxy (fase 4), o endereço do cliente é o do proxy: arrancar o uvicorn com `--proxy-headers` e
+  `--forwarded-allow-ips` para ver o endereço real; senão, as falhas de todos contam juntas.
+- **Sessão não se revoga individualmente**: o cookie é válido até expirar (`SESSION_HOURS`). Para cortar todas
+  as sessões, mudar a `SECRET_KEY`.
 - **Copiar caminho sem HTTPS**: fora de `localhost`, o browser só deixa copiar pelo método antigo
   (`execCommand`), que alguns browsers podem vir a bloquear. Em produção há HTTPS (fase 4).
 - **Muitos resultados**: até `MAX_RESULTS` (5000) linhas na tabela; ordenar 5000 linhas demora uma fração

@@ -92,4 +92,5 @@ nav:
       - Ficheiros: reference/fs.md
       - Índice: reference/index_.md
       - Pastas proibidas: reference/blocked.md
+      - Login: reference/auth.md
       - Modelos de resposta: reference/schemas.md

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Entry(BaseModel):
@@ -77,3 +77,17 @@ class IndexStatus(BaseModel):
     running: bool
     next_run: datetime | None
     last_error: str | None
+
+
+class LoginRequest(BaseModel):
+    """Credenciais de login (mesmos limites do login da API)."""
+
+    username: str = Field(min_length=2, max_length=50, description='Utilizador')
+    password: str = Field(min_length=3, max_length=200, description='Palavra-passe')
+
+
+class UserInfo(BaseModel):
+    """Utilizador autenticado."""
+
+    username: str
+    full_name: str

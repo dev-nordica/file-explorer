@@ -14,6 +14,11 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `INDEX_PATH` | `var/index.db` | ficheiro SQLite do índice |
 | `REINDEX_MINUTES` | `30` | idade máxima do índice antes de nova indexação |
 | `BLOCKED_FOLDERS_FILE` | `config/blocked.json` | pastas proibidas (JSON); sem ficheiro ou vazio, nada é bloqueado |
+| `SECRET_KEY` | vazio | assina o cookie de sessão; **obrigatória** (sem ela ninguém entra). Gerar com `uv run python -c "import secrets; print(secrets.token_urlsafe(48))"`. Mudá-la termina todas as sessões |
+| `SESSION_HOURS` | `8` | duração da sessão |
+| `COOKIE_SECURE` | `True` | cookie só por HTTPS; `False` no túnel de desenvolvimento (`http://localhost`) |
+| `AUTH_BACKEND` | `mock` | como validar as credenciais; por agora só `mock` |
+| `AUTH_MOCK_USERNAME`, `AUTH_MOCK_PASSWORD` | vazio | o utilizador de teste do `mock`; sem palavra-passe ninguém entra |
 | `INDEX_ENABLED` | `True` | indexação em segundo plano neste processo (desligada nos testes) |
 | `MAX_RESULTS` | `5000` | máximo de resultados por pesquisa (o parâmetro `limit` só pode baixar) |
 | `SEARCH_TIMEOUT_SECONDS` | `120` | tempo máximo de uma pesquisa direta |

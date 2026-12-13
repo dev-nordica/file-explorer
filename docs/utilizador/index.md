@@ -1,7 +1,7 @@
 # Guia do utilizador
 
 !!! info "Em construção"
-    A navegação, a pesquisa e o download já funcionam. Falta o login e o endereço definitivo.
+    A navegação, a pesquisa, o download e o login já funcionam. Falta o endereço definitivo.
 
 ## Para que serve
 
@@ -19,7 +19,9 @@ completo para o abrir no Explorer do Windows.
 
 1. Estar na rede da empresa ou ligado à VPN.
 2. Abrir no browser o endereço da ferramenta *(a definir)*.
-3. Entrar com as credenciais *(a definir)*.
+3. Entrar com o utilizador e a palavra-passe *(nesta fase de testes, um utilizador de teste; depois, as mesmas
+   credenciais da API Sage)*. A sessão dura 8 horas; para sair, botão **Sair** no canto superior direito.
+4. Depois de 5 palavras-passe erradas seguidas, é preciso esperar 15 minutos.
 
 ## O que a ferramenta não faz
 

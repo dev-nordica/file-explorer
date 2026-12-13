@@ -11,7 +11,7 @@
 | `app/main.py` | aplicação FastAPI, rotas, ficheiros estáticos, arranque do indexador |
 | `app/fs.py` *(fase 1)* | listar pastas, pesquisa direta, validação de caminhos |
 | `app/index.py` *(fase 2)* | índice SQLite e consultas |
-| `app/auth.py` *(a seguir)* | login e sessão |
+| `app/auth.py` | login: `Authenticator` (por agora `MockAuthenticator`), sessão em cookie assinado, limite de tentativas |
 | `app/blocked.py` | pastas proibidas: leitura do JSON (com cache por data/tamanho) e regras |
 | `static/` | interface estilo Windows Explorer: `index.html`, `app.css`, `app.js` (sem framework nem build) |
 
@@ -28,7 +28,10 @@
 | `GET /api/download?path=` | feito | descarregar ficheiro (anexo, nome UTF-8) |
 | `HEAD /api/download?path=` | feito | só confirma que o ficheiro existe e pode ser lido (a interface usa-o antes do download) |
 | `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro |
-| `POST /login`, `POST /logout` | a seguir | sessão |
+| `GET /login` | feito | página de login (com sessão, redireciona para `/`) |
+| `POST /api/auth/login` | feito | `{"username", "password"}` → abre a sessão (cookie); 401 credenciais erradas; 429 tentativas a mais |
+| `POST /api/auth/logout` | feito | termina a sessão (204) |
+| `GET /api/auth/me` | feito | utilizador da sessão |
 
 ### Respostas
 
@@ -133,6 +136,26 @@ O teste `test_index_matches_live_search` garante que o índice devolve o mesmo q
 | Tamanho do índice | 147 MB |
 | Pesquisas | 2–20 ms; 150–190 ms quando chegam às 5000 (ex. todos os PDF) |
 
+## Login
+
+- **Tudo exige sessão** exceto `/login`, `/api/auth/login`, `/api/health` e `/static/`. O middleware
+  `require_login` (em `main.py`) responde 401 nas rotas `/api/` e redireciona as páginas (incluindo `/docs`)
+  para `/login`. Uma rota nova fica protegida por defeito.
+- **Sessão**: cookie `explorer_session` = dados (utilizador, nome, fim da validade) + assinatura HMAC-SHA256
+  com `SECRET_KEY`. `HttpOnly` (o JavaScript não o lê), `SameSite=Lax` (não vai em pedidos de outros sites,
+  o que protege o login/logout de CSRF), `Secure` se `COOKIE_SECURE`. Sem estado no servidor: reiniciar não
+  termina sessões; mudar a `SECRET_KEY` termina todas.
+- **Credenciais**: `get_authenticator()` escolhe pelo `AUTH_BACKEND`. Hoje `MockAuthenticator` (um utilizador
+  do `.env`, comparação em tempo constante). Para usar o login da API basta outra classe com o mesmo
+  `authenticate(username, password) -> User | None`, que chame `POST /api/v1/auth/login` da API e devolva
+  o `username` e `full_name` da resposta. O browser continua a ter só o cookie do Explorer; os tokens da API
+  ficam no servidor (ou nem se guardam).
+- **Limite de tentativas** (`LoginLimiter`): 5 falhas em 15 minutos para o mesmo utilizador e endereço → 429
+  com `Retry-After`. Em memória.
+- **Interface**: o redirecionamento `/` → `/login` mantém o `#path=...`, e o login volta para lá. Um 401 a meio
+  (sessão expirada) leva ao login pelo mesmo caminho (`apiFetch` em `app.js`).
+- O log regista logins, falhas, logouts e **cada download com o utilizador**.
+
 ## Pastas proibidas
 
 `blocked.load()` devolve uma `Blocklist` (nomes/padrões e caminhos, normalizados). Entra em todo o lado
@@ -175,5 +198,5 @@ através do `EntryBuilder` (`builder.blocked`), que `get_builder()` cria em cada
 
 - Só leitura: montagem `ro`, sem endpoints de escrita.
 - Validação de caminhos contra `../` e symlinks para fora de `ROOT_DIR`.
-- Login obrigatório e rate limit no login (a seguir à interface).
+- Login obrigatório em tudo (exceto login, health e estáticos) e limite de tentativas no login.
 - Na interface, os nomes de ficheiros e pastas entram sempre por `textContent`, nunca por `innerHTML`.

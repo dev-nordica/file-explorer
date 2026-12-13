@@ -23,6 +23,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-13 | Pastas proibidas num JSON (`global`), nomes em qualquer nível ou caminhos; inválido = 503 | pedido do utilizador; preparado para listas por perfil com o login; falhar fechado para não mostrar o que se quer esconder |
 | 2026-12-13 | Pesquisa enquanto se escreve (3 letras, 300 ms, 200 resultados); Enter para tudo | pedido do utilizador; o índice responde em ms, o custo é desenhar muitas linhas |
 | 2026-12-13 | Raiz passa a `\\ndgfs01\DATA$\PARTILHA` (`ROOT_DIR=/data/PARTILHA`) | pedido do utilizador |
+| 2026-12-13 | Login primeiro com utilizador de teste, depois o da API; sessão própria em cookie assinado (não os JWT da API) | pedido do utilizador; o browser nunca vê tokens da API e trocar a validação não mexe no resto |
 | 2026-12-13 | Login fica para depois da interface | decisão do utilizador; forma de autenticação por decidir |
 | 2026-12-13 | Índice também com pastas; pastas nos resultados só sem filtro de extensões | encontrar pastas pelo nome (ex. "Viana do Castelo") |
 | 2026-12-13 | Reindexação a cada 30 min, sempre completa, num ficheiro novo trocado com `os.replace` | o Linux não recebe avisos de alterações numa partilha SMB; a indexação completa demora ~34 s |
@@ -37,7 +38,8 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 1 | `fs.py`: `/api/tree`, `/api/list`, `/api/download`, pesquisa direta, testes | feita (2026-12-12) |
 | 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | feita (2026-12-13) |
 | 3 | interface estilo Explorer | feita (2026-12-13) |
-| 3b | login (forma a decidir: AD, contas locais ou API Sage) | por fazer |
+| 3b | login com utilizador de teste (`mock`), sessão em cookie, limite de tentativas | feita (2026-12-13) |
+| 3c | validar as credenciais no login da API (`AUTH_BACKEND=api`) | por fazer |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
 
 ### Fase 4: requisitos para acesso na rede e na VPN
@@ -80,3 +82,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   (`app/blocked.py`, `config/blocked.json`, `BLOCKED_FOLDERS_FILE`): escondidas na árvore, lista, pesquisas,
   índice e download; reindexação automática quando a lista muda. Pesquisa enquanto se escreve na
   interface. 134 testes. Verificado no browser com `IDRH` e `*confidencial*` bloqueados.
+- **2026-12-13**: fase 3b (login). `app/auth.py` (`Authenticator`/`MockAuthenticator`, cookie HMAC, `LoginLimiter`),
+  middleware que protege tudo exceto login, health e estáticos, `/login`, `/api/auth/login|logout|me`, nome e
+  **Sair** na barra, regresso ao login com o mesmo endereço. Novas variáveis `SECRET_KEY`, `SESSION_HOURS`,
+  `COOKIE_SECURE`, `AUTH_*`. Downloads registados com o utilizador. 165 testes. Verificado no browser.

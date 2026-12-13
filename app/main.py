@@ -11,11 +11,11 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import blocked, config, fs, index
-from app.schemas import Entry, FolderContent, IndexStatus
+from app import auth, blocked, config, fs, index
+from app.schemas import Entry, FolderContent, IndexStatus, LoginRequest, UserInfo
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / 'static'
 
@@ -82,6 +82,121 @@ async def revalidate_static(request: Request, call_next: Callable[[Request], Awa
     if request.url.path.startswith('/static/'):
         response.headers['Cache-Control'] = 'no-cache'
     return response
+
+
+# ---------------------------------------------------------------------------
+# Login
+# ---------------------------------------------------------------------------
+
+# Tudo o resto exige sessão. Uma rota nova fica protegida por defeito.
+PUBLIC_PATHS = frozenset({'/login', '/api/auth/login', '/api/health'})
+
+login_limiter = auth.LoginLimiter()
+
+
+def get_authenticator() -> auth.Authenticator:
+    """Validador de credenciais escolhido em `AUTH_BACKEND`."""
+    if config.AUTH_BACKEND == 'mock':
+        return auth.MockAuthenticator(config.AUTH_MOCK_USERNAME, config.AUTH_MOCK_PASSWORD)
+    msg = f'AUTH_BACKEND desconhecido: {config.AUTH_BACKEND!r}'
+    raise RuntimeError(msg)
+
+
+def session_user(request: Request) -> auth.User | None:
+    """Utilizador da sessão (cookie), ou `None` se não houver sessão válida."""
+    return auth.read_session(request.cookies.get(auth.COOKIE_NAME), config.SECRET_KEY)
+
+
+@app.middleware('http')
+async def require_login(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """Sem sessão: 401 nas rotas `/api/` e redirecionamento para `/login` nas páginas (incluindo `/docs`)."""
+    path = request.url.path
+    if path in PUBLIC_PATHS or path.startswith('/static/'):
+        return await call_next(request)
+    user = session_user(request)
+    if user is None:
+        if path.startswith('/api/'):
+            return JSONResponse(
+                {'detail': 'Sessão expirada ou inexistente. Entre de novo.'}, status_code=status.HTTP_401_UNAUTHORIZED
+            )
+        return RedirectResponse('/login', status_code=status.HTTP_303_SEE_OTHER)
+    request.state.user = user
+    return await call_next(request)
+
+
+def _client_address(request: Request) -> str:
+    return request.client.host if request.client else ''
+
+
+@app.get('/login', include_in_schema=False)
+def login_page(request: Request) -> Response:
+    """Página de login; com sessão válida, vai para a interface."""
+    if session_user(request) is not None:
+        return RedirectResponse('/', status_code=status.HTTP_303_SEE_OTHER)
+    return FileResponse(STATIC_DIR / 'login.html', headers={'Cache-Control': 'no-cache'})
+
+
+@app.post('/api/auth/login')
+def login(credentials: LoginRequest, request: Request, response: Response) -> UserInfo:
+    """Valida as credenciais e abre a sessão (cookie `HttpOnly` assinado).
+
+    Depois de 5 falhas em 15 minutos para o mesmo utilizador e endereço, responde 429 até passar a janela.
+
+    Args:
+        credentials: Utilizador e palavra-passe.
+        request: Pedido HTTP (endereço do cliente).
+        response: Resposta, onde fica o cookie.
+
+    Returns:
+        O utilizador autenticado.
+    """
+    if not config.SECRET_KEY:
+        logger.error('SECRET_KEY não está definida: login impossível')
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, 'O login não está configurado. Avise o administrador da aplicação.'
+        )
+    address = _client_address(request)
+    wait = login_limiter.retry_after(address, credentials.username)
+    if wait:
+        logger.warning('Login bloqueado por tentativas: %r de %s', credentials.username, address)
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f'Demasiadas tentativas falhadas. Tente de novo dentro de {-(-wait // 60)} min.',
+            headers={'Retry-After': str(wait)},
+        )
+    user = get_authenticator().authenticate(credentials.username, credentials.password)
+    if user is None:
+        login_limiter.failure(address, credentials.username)
+        logger.warning('Login falhado: %r de %s', credentials.username, address)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, 'Utilizador ou palavra-passe incorretos.')
+    login_limiter.success(address, credentials.username)
+    max_age = config.SESSION_HOURS * 3600
+    response.set_cookie(
+        auth.COOKIE_NAME,
+        auth.create_session(user, config.SECRET_KEY, max_age),
+        max_age=max_age,
+        httponly=True,
+        secure=config.COOKIE_SECURE,
+        samesite='lax',
+    )
+    logger.info('Login: %s de %s', user.username, address)
+    return UserInfo(username=user.username, full_name=user.full_name)
+
+
+@app.post('/api/auth/logout', status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request) -> Response:
+    """Termina a sessão (apaga o cookie)."""
+    logger.info('Logout: %s', request.state.user.username)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(auth.COOKIE_NAME, httponly=True, secure=config.COOKIE_SECURE, samesite='lax')
+    return response
+
+
+@app.get('/api/auth/me')
+def me(request: Request) -> UserInfo:
+    """Utilizador da sessão atual."""
+    user: auth.User = request.state.user
+    return UserInfo(username=user.username, full_name=user.full_name)
 
 
 app.mount('/static', StaticFiles(directory=STATIC_DIR), name='static')
@@ -324,5 +439,5 @@ def download(builder: Builder, path: PathParam, request: Request) -> FileRespons
     except PermissionError:
         raise _forbidden() from None
     if request.method == 'GET':
-        logger.info('Download: %s', fs.to_relative(builder.root, target))
+        logger.info('Download por %s: %s', request.state.user.username, fs.to_relative(builder.root, target))
     return FileResponse(target, filename=target.name, content_disposition_type='attachment')

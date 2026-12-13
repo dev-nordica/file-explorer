@@ -275,3 +275,38 @@ li.leaf > .node .toggle { visibility: hidden; }
   .search { width: 50vw; }
   .col-type, .list td.type { display: none; }
 }
+
+/* --- utilizador e login -------------------------------------------------- */
+
+.user { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.user-name { color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+
+body.login-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-soft);
+}
+
+.login-box {
+  width: min(360px, 92vw);
+  padding: 28px 28px 24px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
+}
+.login-box h1 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; font-weight: 600; }
+.login-box h1 .icon { width: 28px; height: 28px; }
+.login-subtitle { margin: 4px 0 20px; color: var(--muted); }
+.login-box form { display: flex; flex-direction: column; gap: 14px; }
+.login-box label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.login-box input {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+.login-box button { height: 34px; }
+.login-error { padding: 8px 10px; border-radius: var(--radius); background: #fde7e9; color: var(--danger); }

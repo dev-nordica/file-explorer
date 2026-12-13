@@ -2,17 +2,20 @@
 
 import os
 from datetime import datetime
+from http import HTTPStatus
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import config, fs
+from app import config, fs, main
 from app.main import app
 
 TZ = ZoneInfo('Europe/Lisbon')
 UNC = '\\\\ndgfs01\\DATA$'
+TEST_USER = 'teste'
+TEST_PASSWORD = 'palavra-passe-de-teste'  # só para os testes
 
 
 def _touch(path: Path, content: str = 'x', when: datetime | None = None) -> None:
@@ -65,10 +68,11 @@ def builder(tree: Path) -> fs.EntryBuilder:
 
 
 @pytest.fixture
-def client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    """Cliente HTTP sobre a árvore de teste: índice numa pasta temporária, sem indexador, sem pastas proibidas.
+def anon_client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    """Cliente HTTP **sem sessão** sobre a árvore de teste.
 
-    Para bloquear pastas, escrever `tree.parent / 'blocked.json'`.
+    Índice numa pasta temporária, sem indexador, sem pastas proibidas (para bloquear, escrever
+    `tree.parent / 'blocked.json'`), e o utilizador de teste `TEST_USER` / `TEST_PASSWORD`.
     """
     monkeypatch.setattr(config, 'ROOT_DIR', tree)
     monkeypatch.setattr(config, 'UNC_PREFIX', UNC)
@@ -76,7 +80,21 @@ def client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(config, 'INDEX_PATH', tree.parent / 'var' / 'index.db')
     monkeypatch.setattr(config, 'INDEX_ENABLED', False)
     monkeypatch.setattr(config, 'BLOCKED_FOLDERS_FILE', tree.parent / 'blocked.json')
+    monkeypatch.setattr(config, 'SECRET_KEY', 'chave-de-teste')
+    monkeypatch.setattr(config, 'COOKIE_SECURE', False)  # o TestClient usa http://
+    monkeypatch.setattr(config, 'AUTH_BACKEND', 'mock')
+    monkeypatch.setattr(config, 'AUTH_MOCK_USERNAME', TEST_USER)
+    monkeypatch.setattr(config, 'AUTH_MOCK_PASSWORD', TEST_PASSWORD)
+    main.login_limiter.reset()
     return TestClient(app)
+
+
+@pytest.fixture
+def client(anon_client: TestClient) -> TestClient:
+    """Como `anon_client`, mas já com sessão iniciada pelo utilizador de teste."""
+    response = anon_client.post('/api/auth/login', json={'username': TEST_USER, 'password': TEST_PASSWORD})
+    assert response.status_code == HTTPStatus.OK, response.text
+    return anon_client
 
 
 @pytest.fixture

@@ -49,6 +49,15 @@ e usar `http://localhost:8002` (interface; a API está em `/docs`) e `http://loc
 (documentação). O terminal do túnel não mostra nada: é normal, basta deixá-lo aberto. O `0.0.0.0` que o
 uvicorn mostra quer dizer "todas as interfaces" do container, não é um endereço para o browser.
 
+## Entrar na aplicação
+
+Por agora há um só utilizador de teste, definido no `.env` (`AUTH_MOCK_USERNAME` e `AUTH_MOCK_PASSWORD`). O `.env`
+tem também a `SECRET_KEY` e `COOKIE_SECURE=False` (necessário no túnel, que é `http://`). Ver
+[Configuração](configuration.md).
+
+Depois de 5 palavras-passe erradas seguidas, o login fica bloqueado 15 minutos para esse utilizador; reiniciar
+a aplicação limpa o bloqueio.
+
 ## Git
 
 O git corre **dentro do container** (terminal do VS Code ou `ex git ...`).
