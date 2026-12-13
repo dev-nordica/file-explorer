@@ -20,7 +20,7 @@ completo para o abrir no Explorer do Windows.
 1. Estar na rede da empresa ou ligado à VPN.
 2. Abrir no browser o endereço da ferramenta *(a definir)*.
 3. Entrar com o utilizador e a palavra-passe *(nesta fase de testes, um utilizador de teste por empresa; depois, as mesmas
-   credenciais da API Sage)*. A sessão dura 8 horas; para sair, botão **Sair** no canto superior direito.
+   credenciais da API Sage)*. O olho no campo da palavra-passe mostra ou oculta o que se escreveu. A sessão dura 8 horas; para sair, botão **Sair** no canto superior direito.
    As cores e o logótipo são os da sua empresa (ICA ou Nordigal). O botão ☾/☀ ao lado muda entre tema claro e
    escuro; sem escolha, segue o tema do Windows.
 4. Depois de 5 palavras-passe erradas seguidas, é preciso esperar 15 minutos.

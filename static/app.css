@@ -444,6 +444,33 @@ body.login-page {
   color: var(--text);
 }
 .login-box input:focus-visible { outline-color: var(--accent); }
+.login-box .field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+/* mostrar/ocultar a palavra-passe: botão dentro do campo, à direita */
+.password-field { position: relative; display: flex; }
+.password-field input { flex: 1; min-width: 0; padding-right: 40px; }
+.password-field input::-ms-reveal { display: none; }  /* o olho próprio do Edge ficaria duplicado */
+.login-box .password-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.login-box .password-toggle:hover { color: var(--text); }
+.login-box .password-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* o ícone segue o estado do botão (aria-pressed); o atributo hidden não se aplica a SVG */
+.password-toggle .eye-hide,
+.password-toggle[aria-pressed="true"] .eye-show { display: none; }
+.password-toggle[aria-pressed="true"] .eye-hide { display: block; }
+.password-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .login-box button { height: 36px; }
 .login-error { padding: 8px 10px; border-radius: var(--radius); background: var(--danger-bg); color: var(--danger); }
 

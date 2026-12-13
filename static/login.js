@@ -6,6 +6,21 @@ const username = document.getElementById('username');
 const password = document.getElementById('password');
 const error = document.getElementById('login-error');
 const button = document.getElementById('btn-login');
+const toggle = document.getElementById('btn-show-password');
+
+/** Mostra ou oculta a palavra-passe (o botão do olho). */
+function setPasswordVisible(visible) {
+  password.type = visible ? 'text' : 'password';
+  const label = visible ? 'Ocultar a palavra-passe' : 'Mostrar a palavra-passe';
+  toggle.setAttribute('aria-pressed', String(visible));
+  toggle.setAttribute('aria-label', label);
+  toggle.title = label;
+}
+
+toggle.addEventListener('click', () => {
+  setPasswordVisible(password.type === 'password');
+  password.focus();
+});
 
 function showError(message) {
   error.textContent = message;
@@ -19,6 +34,7 @@ form.addEventListener('submit', async (event) => {
     (username.value.trim().length < 2 ? username : password).focus();
     return;
   }
+  setPasswordVisible(false);
   button.disabled = true;
   showError('');
   try {

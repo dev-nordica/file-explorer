@@ -106,3 +106,5 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   o `.env` tem `ica` e `nordigal`. 199 testes. Verificado no browser com os dois utilizadores. 
 - **2026-12-13**: imagem de fundo no login (fornecida pelo utilizador, já com as duas marcas); os logótipos saíram
   do cartão para não aparecerem duplicados; em ecrãs estreitos o cartão fica por baixo deles. 200 testes.
+- **2026-12-13**: botão mostrar/ocultar a palavra-passe no login (o olho do Edge fica escondido para não duplicar;
+  ao submeter volta a ocultar).
