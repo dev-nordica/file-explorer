@@ -23,6 +23,10 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-13 | Pastas proibidas num JSON (`global`), nomes em qualquer nível ou caminhos; inválido = 503 | pedido do utilizador; preparado para listas por perfil com o login; falhar fechado para não mostrar o que se quer esconder |
 | 2026-12-13 | Pesquisa enquanto se escreve (3 letras, 300 ms, 200 resultados); Enter para tudo | pedido do utilizador; o índice responde em ms, o custo é desenhar muitas linhas |
 | 2026-12-13 | Raiz passa a `\\ndgfs01\DATA$\PARTILHA` (`ROOT_DIR=/data/PARTILHA`) | pedido do utilizador |
+| 2026-12-13 | Página de login neutra com as duas marcas; um utilizador de teste por empresa (`AUTH_MOCK_USERS`) | pedido do utilizador: a empresa só se sabe depois de entrar; testar e demonstrar as duas ao mesmo tempo |
+| 2026-12-13 | Ficheiros e pastas ocultos do Windows nunca aparecem nem se descarregam (404, como as pastas proibidas) | pedido do utilizador; igual ao Explorador do Windows; o atributo lê-se pela montagem sem custo |
+| 2026-12-13 | Identidade visual conforme a empresa do utilizador (ICA ou Nordigal), guardada na sessão | o sistema serve as duas empresas; a API ainda não diz a empresa (fica para a 3c) |
+| 2026-12-13 | Identidade ICA com Roboto (não Sora) e modo escuro; logótipos e fontes copiados da pasta de Marketing | pedido do utilizador; o brandbook admite a Roboto para usos administrativos |
 | 2026-12-13 | Login primeiro com utilizador de teste, depois o da API; sessão própria em cookie assinado (não os JWT da API) | pedido do utilizador; o browser nunca vê tokens da API e trocar a validação não mexe no resto |
 | 2026-12-13 | Login fica para depois da interface | decisão do utilizador; forma de autenticação por decidir |
 | 2026-12-13 | Índice também com pastas; pastas nos resultados só sem filtro de extensões | encontrar pastas pelo nome (ex. "Viana do Castelo") |
@@ -40,6 +44,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 3 | interface estilo Explorer | feita (2026-12-13) |
 | 3b | login com utilizador de teste (`mock`), sessão em cookie, limite de tentativas | feita (2026-12-13) |
 | 3c | validar as credenciais no login da API (`AUTH_BACKEND=api`) | por fazer |
+| 3d | identidade visual por empresa (ICA e Nordigal: cores, fonte, logótipos) e tema claro/escuro | feita (2026-12-13) |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
 
 ### Fase 4: requisitos para acesso na rede e na VPN
@@ -86,3 +91,17 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   middleware que protege tudo exceto login, health e estáticos, `/login`, `/api/auth/login|logout|me`, nome e
   **Sair** na barra, regresso ao login com o mesmo endereço. Novas variáveis `SECRET_KEY`, `SESSION_HOURS`,
   `COOKIE_SECURE`, `AUTH_*`. Downloads registados com o utilizador. 165 testes. Verificado no browser.
+- **2026-12-13**: identidade visual ICA. Cores do brandbook (preto e laranja `#da7f30`), Roboto em woff2 servida
+  pela aplicação, logótipos oficiais de 2025 na barra e no login, favicon com o ícone, tema claro/escuro
+  (`light-dark()`, botão na barra, segue o sistema por defeito). Verificado no browser nos dois temas.
+- **2026-12-13**: identidade por empresa. `User.company` na sessão (`AUTH_MOCK_COMPANY` no teste), `/` marcado
+  com `data-company`, variáveis por empresa em `app.css`, Nordigal com azul `#17385D`, verde `#00AC94`, Barlow e
+  os logótipos oficiais. A página de login usa a empresa do último utilizador no browser. 182 testes.
+  Verificado no browser com as duas empresas, nos dois temas.
+- **2026-12-13**: ficheiros ocultos. `fs.is_hidden` lê `user.cifs.dosattrib`; lista, árvore, pesquisa em tempo real
+  e índice saltam ocultos e o conteúdo de pastas ocultas; `resolve_path` dá 404. Índice `SCHEMA_VERSION` 2.
+  Na partilha: 1 147 ficheiros a menos no índice (108 779), indexação em 16,2 s. 196 testes.
+- **2026-12-13**: login misto e dois utilizadores de teste. A página de login é neutra (`data-company="mixed"`), com
+  os logótipos da ICA e da Nordigal. `AUTH_MOCK_USERS` substitui `AUTH_MOCK_USERNAME`/`PASSWORD`/`COMPANY`;
+  o `.env` tem `ica` e `nordigal`. 199 testes. Verificado no browser com os dois utilizadores. Falta a imagem
+  de fundo do login, à espera do ficheiro.

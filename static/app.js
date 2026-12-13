@@ -12,7 +12,7 @@ const el = {
   tree: $('tree'), banner: $('banner'), table: $('list'), tbody: document.querySelector('#list tbody'),
   empty: $('empty'), count: $('status-count'), actions: $('actions'), open: $('btn-open'),
   openFolder: $('btn-open-folder'), copy: $('btn-copy'), indexStatus: $('status-index'), toast: $('toast'),
-  userName: $('user-name'), logout: $('btn-logout'),
+  userName: $('user-name'), logout: $('btn-logout'), theme: $('btn-theme'),
 };
 
 // --- tipos e ícones -------------------------------------------------------------
@@ -30,13 +30,12 @@ const KINDS = [
 const KIND_BY_EXT = new Map(KINDS.flatMap((k) => k.exts.map((e) => [e, k])));
 
 const FOLDER_ICON = '<svg class="icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 4A1.5 1.5 0 0 1 3 '
-  + '2.5h4l1.7 1.7H15A1.5 1.5 0 0 1 16.5 5.7V14a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 14z" fill="#f5c451" '
-  + 'stroke="#d9a23a"/></svg>';
+  + '2.5h4l1.7 1.7H15A1.5 1.5 0 0 1 16.5 5.7V14a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 14z" class="folder"/></svg>';
 
 function fileIcon(color) {
   return '<svg class="icon" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 1.5h6.5l4 4V16a.5.5 0 0 1-.5.5H4a.5.5 '
-    + `0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5z" fill="#fff" stroke="#8a8a8a"/><path d="M10.5 1.5v4h4" fill="none" `
-    + `stroke="#8a8a8a"/><rect x="2" y="9" width="9" height="5.5" rx="1" fill="${color}"/></svg>`;
+    + `0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5z" class="page"/><path d="M10.5 1.5v4h4" class="fold"/>`
+    + `<rect x="2" y="9" width="9" height="5.5" rx="1" fill="${color}"/></svg>`;
 }
 
 function iconFor(entry) {
@@ -863,15 +862,32 @@ async function refreshIndexStatus() {
 
 // --- arranque -------------------------------------------------------------------------------
 
+const COMPANY_NAMES = { ica: 'ICA', nordigal: 'Nordigal' };
+
 async function showUser() {
   try {
     const user = await getJson('/api/auth/me');
     el.userName.textContent = user.full_name || user.username;
-    el.userName.title = user.username;
+    el.userName.title = `${user.username} · ${COMPANY_NAMES[user.company] ?? user.company}`;
   } catch {
     // sem sessão: apiFetch já levou para o login
   }
 }
+
+// --- tema claro / escuro (theme.js aplica a escolha guardada ao abrir a página) ---
+
+el.theme.addEventListener('click', () => {
+  const root = document.documentElement;
+  const current = root.dataset.theme
+    ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const next = current === 'dark' ? 'light' : 'dark';
+  root.dataset.theme = next;
+  try {
+    localStorage.setItem('explorer-theme', next);
+  } catch {
+    // sem localStorage: vale só até fechar a página
+  }
+});
 
 el.logout.addEventListener('click', async () => {
   stopSearch();

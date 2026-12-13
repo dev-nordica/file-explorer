@@ -14,7 +14,8 @@ from app.main import app
 
 TZ = ZoneInfo('Europe/Lisbon')
 UNC = '\\\\ndgfs01\\DATA$'
-TEST_USER = 'teste'
+TEST_USER = 'teste'  # empresa ICA
+TEST_USER_NORDIGAL = 'teste.nordigal'
 TEST_PASSWORD = 'palavra-passe-de-teste'  # só para os testes
 
 
@@ -72,7 +73,8 @@ def anon_client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     """Cliente HTTP **sem sessão** sobre a árvore de teste.
 
     Índice numa pasta temporária, sem indexador, sem pastas proibidas (para bloquear, escrever
-    `tree.parent / 'blocked.json'`), e o utilizador de teste `TEST_USER` / `TEST_PASSWORD`.
+    `tree.parent / 'blocked.json'`), e os utilizadores de teste
+    `TEST_USER` (ICA) e `TEST_USER_NORDIGAL`, com `TEST_PASSWORD`.
     """
     monkeypatch.setattr(config, 'ROOT_DIR', tree)
     monkeypatch.setattr(config, 'UNC_PREFIX', UNC)
@@ -83,8 +85,9 @@ def anon_client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(config, 'SECRET_KEY', 'chave-de-teste')
     monkeypatch.setattr(config, 'COOKIE_SECURE', False)  # o TestClient usa http://
     monkeypatch.setattr(config, 'AUTH_BACKEND', 'mock')
-    monkeypatch.setattr(config, 'AUTH_MOCK_USERNAME', TEST_USER)
-    monkeypatch.setattr(config, 'AUTH_MOCK_PASSWORD', TEST_PASSWORD)
+    monkeypatch.setattr(
+        config, 'AUTH_MOCK_USERS', f'{TEST_USER}:ica:{TEST_PASSWORD};{TEST_USER_NORDIGAL}:nordigal:{TEST_PASSWORD}'
+    )
     main.login_limiter.reset()
     return TestClient(app)
 

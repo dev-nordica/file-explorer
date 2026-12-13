@@ -11,7 +11,14 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 
 from app import auth, blocked, config, fs, index
@@ -97,7 +104,7 @@ login_limiter = auth.LoginLimiter()
 def get_authenticator() -> auth.Authenticator:
     """Validador de credenciais escolhido em `AUTH_BACKEND`."""
     if config.AUTH_BACKEND == 'mock':
-        return auth.MockAuthenticator(config.AUTH_MOCK_USERNAME, config.AUTH_MOCK_PASSWORD)
+        return auth.MockAuthenticator(auth.parse_mock_users(config.AUTH_MOCK_USERS))
     msg = f'AUTH_BACKEND desconhecido: {config.AUTH_BACKEND!r}'
     raise RuntimeError(msg)
 
@@ -128,12 +135,27 @@ def _client_address(request: Request) -> str:
     return request.client.host if request.client else ''
 
 
+def _user_info(user: auth.User) -> UserInfo:
+    return UserInfo(username=user.username, full_name=user.full_name, company=user.company)
+
+
+def _page(name: str, company: str | None = None) -> HTMLResponse:
+    """Serve uma página de `static/`, marcada com a empresa (`data-company`), que escolhe a identidade visual.
+
+    Sem empresa (página de login), `theme.js` usa a do último utilizador neste browser.
+    """
+    html = (STATIC_DIR / name).read_text(encoding='utf-8')
+    if company:
+        html = html.replace('<html lang="pt-PT">', f'<html lang="pt-PT" data-company="{company}">', 1)
+    return HTMLResponse(html, headers={'Cache-Control': 'no-cache'})
+
+
 @app.get('/login', include_in_schema=False)
 def login_page(request: Request) -> Response:
     """Página de login; com sessão válida, vai para a interface."""
     if session_user(request) is not None:
         return RedirectResponse('/', status_code=status.HTTP_303_SEE_OTHER)
-    return FileResponse(STATIC_DIR / 'login.html', headers={'Cache-Control': 'no-cache'})
+    return _page('login.html')
 
 
 @app.post('/api/auth/login')
@@ -180,7 +202,7 @@ def login(credentials: LoginRequest, request: Request, response: Response) -> Us
         samesite='lax',
     )
     logger.info('Login: %s de %s', user.username, address)
-    return UserInfo(username=user.username, full_name=user.full_name)
+    return _user_info(user)
 
 
 @app.post('/api/auth/logout', status_code=status.HTTP_204_NO_CONTENT)
@@ -196,16 +218,16 @@ def logout(request: Request) -> Response:
 def me(request: Request) -> UserInfo:
     """Utilizador da sessão atual."""
     user: auth.User = request.state.user
-    return UserInfo(username=user.username, full_name=user.full_name)
+    return _user_info(user)
 
 
 app.mount('/static', StaticFiles(directory=STATIC_DIR), name='static')
 
 
 @app.get('/', include_in_schema=False)
-def root() -> FileResponse:
-    """Interface web (página única em `static/index.html`)."""
-    return FileResponse(STATIC_DIR / 'index.html', headers={'Cache-Control': 'no-cache'})
+def root(request: Request) -> HTMLResponse:
+    """Interface web (página única em `static/index.html`), com a identidade da empresa do utilizador."""
+    return _page('index.html', request.state.user.company)
 
 
 @app.get('/api/health')

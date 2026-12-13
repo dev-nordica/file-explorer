@@ -25,8 +25,8 @@
   reconstrói. Uma recarga a meio de uma indexação interrompe-a (fica o índice anterior).
 - **Pastas proibidas iguais para todos**: até haver login, a lista é global. Quem tiver acesso à partilha
   pelo Windows continua a ver essas pastas lá; o bloqueio é só nesta aplicação.
-- **Login de teste**: por agora há um só utilizador (`AUTH_BACKEND=mock`), partilhado por quem testa. Não
-  publicar na rede assim: falta ligar ao login da API.
+- **Login de teste**: por agora há só os utilizadores de teste (`AUTH_BACKEND=mock`, um por empresa),
+  partilhados por quem testa. Não publicar na rede assim: falta ligar ao login da API.
 - **Limite de tentativas em memória**: perde-se ao reiniciar e não é partilhado entre processos. Atrás de um
   proxy (fase 4), o endereço do cliente é o do proxy: arrancar o uvicorn com `--proxy-headers` e
   `--forwarded-allow-ips` para ver o endereço real; senão, as falhas de todos contam juntas.
@@ -40,3 +40,9 @@
   de cada pessoa não são aplicadas.
 - **Container partilhado**: alterar o compose do `nordica-python` interrompe a API.
 - **Aviso do pytest**: `StarletteDeprecationWarning` sobre o `httpx` no `TestClient`. Sem impacto por agora.
+- **Empresa no login da API**: o utilizador da API (`UserResponse`) não tem empresa. Na fase 3c é preciso
+  decidir de onde vem: um campo novo na API, o domínio do email (`@ica.pt`, `@nordigal.pt`) ou uma lista no
+  Explorer. Até lá, todos os utilizadores reais ficariam com a ICA.
+- **Ocultos e o índice**: um ficheiro marcado como oculto depois da última indexação continua na pesquisa por
+  índice até à seguinte (no máximo `REINDEX_MINUTES`); abri-lo ou descarregá-lo já dá "não encontrado". O
+  contrário também: um ficheiro que deixe de ser oculto só aparece na pesquisa por índice depois de reindexar.

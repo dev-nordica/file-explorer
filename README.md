@@ -10,7 +10,7 @@ empresa** por nome (ou parte do nome), tipo e data, e para os **descarregar**.
 | Linguagem | Python 3.14, gerido com [uv](https://docs.astral.sh/uv/) |
 | Web | FastAPI + Uvicorn |
 | Índice de pesquisa | SQLite com FTS5 (tokenizador `trigram`) |
-| Interface | HTML, CSS e JavaScript, sem framework nem build (`static/`) |
+| Interface | HTML, CSS e JavaScript, sem framework nem build (`static/`); identidade da empresa do utilizador (ICA ou Nordigal), tema claro e escuro |
 | Ficheiros | partilha Windows (SMB/CIFS), montada só de leitura em `/data` |
 | Lint / format | Ruff |
 | Documentação | Zensical + mkdocstrings |
@@ -25,7 +25,7 @@ Container nordica-python (servidor Linux NDGDKR)
    ├─ app/fs.py       lista pastas e pesquisa diretamente na partilha (lento: SMB)
    ├─ app/index.py    índice SQLite refeito a cada 30 min (≈15 s) → pesquisas em milissegundos
    ├─ app/blocked.py  pastas proibidas (config/blocked.json), escondidas em todo o lado
-   └─ app/auth.py     login (por agora um utilizador de teste) e sessão em cookie assinado
+   └─ app/auth.py     login (por agora um utilizador de teste por empresa) e sessão em cookie assinado
    │  /data ← volume Docker CIFS, só leitura
    ▼
 Servidor Windows ndgfs01: \\ndgfs01\DATA$ (a raiz é a pasta PARTILHA)
@@ -63,7 +63,7 @@ ssh -N -L 8002:localhost:8002 -L 8003:localhost:8003 servidor-linux
 ## Configuração
 
 - `.env` (a partir de `.env.example`): raiz (`ROOT_DIR`, `UNC_PREFIX`), índice, limites de pesquisa e login
-  (`SECRET_KEY`, utilizador de teste `AUTH_MOCK_*`, `COOKIE_SECURE=False` no túnel).
+  (`SECRET_KEY`, utilizadores de teste `AUTH_MOCK_USERS`, `COOKIE_SECURE=False` no túnel).
 - `config/blocked.json` (a partir de `config/blocked.example.json`, fora do git): pastas proibidas. Sem ficheiro,
   nada é bloqueado.
 - A montagem da partilha e as credenciais estão no compose do `nordica-python`, fora deste repositório.

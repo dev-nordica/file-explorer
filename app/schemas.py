@@ -91,3 +91,4 @@ class UserInfo(BaseModel):
 
     username: str
     full_name: str
+    company: str = Field(description='Empresa (ica ou nordigal); define a identidade visual')

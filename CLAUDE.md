@@ -79,13 +79,21 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
   Escreve numa tabela nova e troca-a no fim. Pela latência do SMB, a pesquisa usa o índice por defeito.
 - `app/main.py`: rotas `/api/tree`, `/api/list`, `/api/search` (NDJSON; índice por defeito, `live=true` para
   a direta), `/api/download` (GET e HEAD), `/api/index/status`; `/` serve `static/index.html`. Login a seguir.
-- `app/auth.py`: login. `Authenticator` (hoje `MockAuthenticator` do `.env`; depois o login da API), sessão em
+- Ocultos: `fs.is_hidden` lê o atributo do Windows (`user.cifs.dosattrib`); `read_folder`, `list_folder` e
+  `resolve_path` aplicam-no, por isso tudo o que passa por eles já os exclui. Nos testes o atributo escreve-se
+  com `os.setxattr` (ver `tests/test_hidden.py`). Mudar o que entra no índice obriga a subir `SCHEMA_VERSION`.
+- `app/auth.py`: login. `Authenticator` (hoje `MockAuthenticator` com `AUTH_MOCK_USERS`, um utilizador por empresa; depois o login
+  da API), sessão em
   cookie assinado com `SECRET_KEY`, `LoginLimiter`. O middleware `require_login` em `main.py` protege tudo
   exceto `PUBLIC_PATHS` e `/static/`. Nos testes, `client` já tem sessão; `anon_client` não.
 - `app/blocked.py`: pastas proibidas (`config/blocked.json`, fora do git). Entram pelo `EntryBuilder.blocked`:
   todo o caminho passa por `fs.resolve_path(..., blocked)`; listagem, pesquisa e índice saltam essas pastas.
   JSON inválido = 503 (falhar fechado).
 - `static/`: interface em HTML/CSS/JS sem framework nem build. Estado no endereço (`#path=...&q=...`).
+  Identidade por empresa (ICA ou Nordigal, `User.company`; ver `docs/dev/architecture.md`, "Identidade visual
+  por empresa"): `/` sai com `<html data-company>`, `app.css` tem um bloco de variáveis por empresa,
+  `brand/<empresa>/` e `fonts/` vêm das pastas de Marketing da partilha. Não redesenhar nem recolorir os
+  logótipos (regra dos dois manuais).
   Nomes de ficheiros só por `textContent`. Sem testes de JS: verificar no browser pelo túnel.
 - Os caminhos mostrados ao utilizador usam o prefixo UNC (`UNC_PREFIX`) no lugar de `ROOT_DIR`.
 

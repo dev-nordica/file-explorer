@@ -51,7 +51,9 @@ uvicorn mostra quer dizer "todas as interfaces" do container, não é um endere�
 
 ## Entrar na aplicação
 
-Por agora há um só utilizador de teste, definido no `.env` (`AUTH_MOCK_USERNAME` e `AUTH_MOCK_PASSWORD`). O `.env`
+Por agora há dois utilizadores de teste, um por empresa, definidos no `.env` em `AUTH_MOCK_USERS`:
+`ica` (identidade ICA) e `nordigal` (identidade Nordigal). As palavras-passe estão lá, depois do segundo `:` de
+cada um. Podem estar os dois com sessão ao mesmo tempo, em browsers diferentes ou numa janela anónima. O `.env`
 tem também a `SECRET_KEY` e `COOKIE_SECURE=False` (necessário no túnel, que é `http://`). Ver
 [Configuração](configuration.md).
 

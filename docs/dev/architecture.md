@@ -13,14 +13,14 @@
 | `app/index.py` *(fase 2)* | índice SQLite e consultas |
 | `app/auth.py` | login: `Authenticator` (por agora `MockAuthenticator`), sessão em cookie assinado, limite de tentativas |
 | `app/blocked.py` | pastas proibidas: leitura do JSON (com cache por data/tamanho) e regras |
-| `static/` | interface estilo Windows Explorer: `index.html`, `app.css`, `app.js` (sem framework nem build) |
+| `static/` | interface estilo Windows Explorer com a identidade ICA: `index.html`, `app.css`, `app.js`, `theme.js`, `brand/` (logótipos por empresa), `fonts/` (Roboto e Barlow); sem framework nem build |
 
 ## Endpoints
 
 | Endpoint | Estado | Função |
 |---|---|---|
 | `GET /` | feito | interface (`static/index.html`) |
-| `GET /static/...` | feito | CSS e JS da interface, com `Cache-Control: no-cache` (o browser revalida por ETag) |
+| `GET /static/...` | feito | CSS, JS, logótipos e fontes da interface, com `Cache-Control: no-cache` (o browser revalida por ETag) |
 | `GET /api/health` | feito | estado |
 | `GET /api/tree?path=` | feito | só as subpastas (árvore, carregada sob pedido) |
 | `GET /api/list?path=` | feito | conteúdo da pasta: pastas primeiro, depois ficheiros, por nome |
@@ -31,7 +31,7 @@
 | `GET /login` | feito | página de login (com sessão, redireciona para `/`) |
 | `POST /api/auth/login` | feito | `{"username", "password"}` → abre a sessão (cookie); 401 credenciais erradas; 429 tentativas a mais |
 | `POST /api/auth/logout` | feito | termina a sessão (204) |
-| `GET /api/auth/me` | feito | utilizador da sessão |
+| `GET /api/auth/me` | feito | utilizador da sessão (`username`, `full_name`, `company`) |
 
 ### Respostas
 
@@ -145,8 +145,8 @@ O teste `test_index_matches_live_search` garante que o índice devolve o mesmo q
   com `SECRET_KEY`. `HttpOnly` (o JavaScript não o lê), `SameSite=Lax` (não vai em pedidos de outros sites,
   o que protege o login/logout de CSRF), `Secure` se `COOKIE_SECURE`. Sem estado no servidor: reiniciar não
   termina sessões; mudar a `SECRET_KEY` termina todas.
-- **Credenciais**: `get_authenticator()` escolhe pelo `AUTH_BACKEND`. Hoje `MockAuthenticator` (um utilizador
-  do `.env`, comparação em tempo constante). Para usar o login da API basta outra classe com o mesmo
+- **Credenciais**: `get_authenticator()` escolhe pelo `AUTH_BACKEND`. Hoje `MockAuthenticator`: os utilizadores
+  de teste de `AUTH_MOCK_USERS` (um por empresa, para testar e demonstrar), com comparação em tempo constante. Para usar o login da API basta outra classe com o mesmo
   `authenticate(username, password) -> User | None`, que chame `POST /api/v1/auth/login` da API e devolva
   o `username` e `full_name` da resposta. O browser continua a ter só o cookie do Explorer; os tokens da API
   ficam no servidor (ou nem se guardam).
@@ -167,6 +167,25 @@ através do `EntryBuilder` (`builder.blocked`), que `get_builder()` cria em cada
 - `index.build_index(..., blocklist)`: não as indexa e guarda `Blocklist.signature` em `meta.blocked`. O
   `Indexer` compara a assinatura a cada minuto e reconstrói quando a lista muda.
 - `index.search_index`: filtra também os resultados, para o intervalo entre a alteração e a reindexação.
+
+## Ficheiros e pastas ocultos
+
+Ficheiros e pastas com o atributo **oculto** do Windows não aparecem, como no Explorador do Windows com as
+opções por omissão. Isto inclui os temporários do Office (`~$...`) e os `Thumbs.db`, que o Windows marca
+como ocultos.
+
+- **Como se lê o atributo**: a montagem CIFS expõe os atributos do Windows no atributo estendido
+  `user.cifs.dosattrib` (4 bytes, little-endian; oculto = `0x2`). O cliente CIFS já os traz ao listar a
+  pasta, por isso lê-los não faz pedidos à partilha. Medido: a indexação completa passou de 13,4 s para
+  16,2 s. Fora de uma montagem CIFS, como nos testes ou em desenvolvimento local, não há atributo e nada é
+  oculto (`fs.is_hidden`).
+- **Onde se aplica**: `fs.read_folder` (pesquisa em tempo real e indexação) e `fs.list_folder` (lista e
+  árvore) saltam as entradas ocultas; dentro de uma pasta oculta não se entra. `fs.resolve_path` responde
+  404 a um caminho oculto ou dentro de uma pasta oculta, por isso também não se descarrega por endereço
+  direto.
+- **Índice**: `SCHEMA_VERSION` passou a `2`, o que obriga a reconstruir um índice antigo (que tinha os
+  ocultos). Um ficheiro que fique oculto depois da indexação ainda aparece na pesquisa por índice até à
+  próxima, mas abri-lo ou descarregá-lo já dá 404.
 
 ## Interface
 
@@ -193,6 +212,44 @@ através do `EntryBuilder` (`builder.blocked`), que `get_builder()` cria em cada
   `document.execCommand('copy')`.
 - **Atalhos**: ↑/↓, Home/End, Enter (abrir), Backspace ou Alt+↑ (subir), Alt+←/→, F5, Ctrl+F/F3 (pesquisa),
   Esc (parar), Ctrl+C (copiar caminho).
+
+## Identidade visual por empresa
+
+A interface usa a identidade da empresa do utilizador: **ICA** (por omissão) ou **Nordigal**.
+
+- **De onde vem a empresa**: `User.company`, guardada na sessão (campo `c` do cookie; sessões antigas sem ele
+  ficam com a empresa por omissão). Com `AUTH_BACKEND=mock` vem de `AUTH_MOCK_USERS`. Valores desconhecidos
+  passam a `ica` (`auth.normalize_company`). A lista está em `auth.COMPANIES`.
+- **Como chega à página**: `GET /` serve `index.html` com `<html data-company="...">` (função `_page` em
+  `main.py`), por isso a página abre logo com as cores certas. A página de login ainda não sabe quem é o
+  utilizador, por isso é **neutra** (`<html data-company="mixed">`): os dois logótipos lado a lado, uma faixa
+  metade laranja, metade verde, botão cinzento e o ícone genérico de pasta no separador. Depois de entrar,
+  cada utilizador vê a sua empresa. `theme.js` troca o ícone do separador para o da empresa.
+- **O que muda**: só variáveis no topo de `app.css`, num bloco por empresa (`:root` para a ICA,
+  `:root[data-company="nordigal"]`). As regras usam `--accent`, `--on-accent`, `--ink`, `--bar-*`, `--font` e
+  `--logo-*`. Os logótipos são fundos CSS (`.brand-logo`, `.login-logo`), para mudarem sem tocar no HTML.
+
+| | ICA (brandbook 2025) | Nordigal (normas gráficas 2020) |
+|---|---|---|
+| Barra superior | preto `#000000` | azul `#17385D` |
+| Destaque (botões, seleção, pastas) | laranja `#da7f30`, texto preto (7:1) | verde `#00AC94`, texto azul escuro (5,6:1) |
+| Tipo de letra | Roboto (o brandbook admite-a para usos administrativos; a principal é a Sora) | Barlow (a institucional) |
+| Logótipo na barra | sem assinatura, negativo, 65 px (mínimo 46 px) | horizontal, 1 cor negativo, 116 px (mínimo 108 px) |
+| Logótipo no login (os dois lado a lado) | com assinatura, 114 px (mínimo 90 px), positivo/negativo conforme o tema | principal sem assinatura, 94 px (mínimo 73 px; com assinatura exige 338 px) |
+| Ícone do separador | ícone (velas) isolado, permitido no brandbook | símbolo isolado |
+
+- **Ficheiros**: os logótipos são os PNG oficiais das pastas de Marketing
+  (`DEPARTAMENTOS/MARKETING/ICA/LOGOTIPOS ICA/LOGOTIPO 2025` e `.../NORDIGAL/LOGOTIPOS NORDIGAL/LOGOTIPO`),
+  só recortados e reduzidos, em `static/brand/<empresa>/` com os mesmos nomes nas duas
+  (`logo-negativo.png`, `login-positivo.png`, `login-negativo.png`, `icone-64.png`, `icone-180.png`). Os dois
+  manuais proíbem redesenhar ou recolorir os logótipos. As fontes vêm de `.../FONTES`, reduzidas ao subconjunto
+  latino em woff2 (cerca de 30 KB cada); o browser só descarrega as da empresa em uso. A licença (SIL OFL 1.1)
+  está em `static/fonts/OFL.txt` e tem de acompanhar as fontes.
+- **Claro e escuro**: independente da empresa. As cores usam `light-dark()` e seguem o tema do sistema; o
+  botão ☾/☀ fixa um tema (`localStorage`, chave `explorer-theme`).
+- **Nova empresa**: acrescentar o nome a `auth.COMPANIES` e a `COMPANIES` em `theme.js`, um bloco
+  `:root[data-company="..."]` em `app.css`, a pasta `static/brand/<empresa>/` e, se usar outro tipo de letra,
+  as fontes e o `@font-face`.
 
 ## Segurança
 

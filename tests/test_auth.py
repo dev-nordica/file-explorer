@@ -1,15 +1,16 @@
 """Testes do login: sessão assinada, utilizador de teste, limite de tentativas e proteção das rotas."""
 
+import json
 from http import HTTPStatus
 
 import pytest
 
 from app import auth, config
-from tests.conftest import TEST_PASSWORD, TEST_USER
+from tests.conftest import TEST_PASSWORD, TEST_USER, TEST_USER_NORDIGAL
 
 SECRET = 'segredo'
 HOUR = 3600
-USER = auth.User('jose', 'José')
+USER = auth.User('jose', 'José', 'nordigal')
 
 
 # --- sessão -----------------------------------------------------------------------
@@ -37,19 +38,60 @@ def test_session_rejected(mutate, secret, now):
     assert auth.read_session(token, secret, now=now) is None
 
 
+def test_session_without_company_uses_default():
+    """Sessões abertas antes de haver empresa continuam válidas, com a empresa por omissão."""
+    payload = auth._b64(json.dumps({'u': 'jose', 'n': 'José', 'exp': 9999999999}).encode())
+    token = f'{payload}.{auth._sign(payload, SECRET)}'
+    assert auth.read_session(token, SECRET) == auth.User('jose', 'José', auth.DEFAULT_COMPANY)
+
+
+@pytest.mark.parametrize(
+    ('value', 'expected'),
+    [
+        ('nordigal', 'nordigal'),
+        (' Nordigal ', 'nordigal'),
+        ('ica', 'ica'),
+        ('outra', 'ica'),
+        ('', 'ica'),
+        (None, 'ica'),
+    ],
+)
+def test_normalize_company(value, expected):
+    assert auth.normalize_company(value) == expected
+
+
 # --- utilizador de teste ------------------------------------------------------------
 
 
+def _mock(text: str = 'teste:ica:segredo123;outro:nordigal:a:b') -> auth.MockAuthenticator:
+    return auth.MockAuthenticator(auth.parse_mock_users(text))
+
+
 def test_mock_authenticator():
-    mock = auth.MockAuthenticator('teste', 'segredo123')
-    assert mock.authenticate(' Teste ', 'segredo123') == auth.User('teste', 'Utilizador de teste')
+    mock = _mock()
+    assert mock.authenticate(' Teste ', 'segredo123') == auth.User('teste', 'Teste ICA', 'ica')
+    assert mock.authenticate('outro', 'a:b') == auth.User('outro', 'Teste Nordigal', 'nordigal')
     assert mock.authenticate('teste', 'Segredo123') is None
-    assert mock.authenticate('outro', 'segredo123') is None
+    assert mock.authenticate('teste', 'a:b') is None  # palavra-passe de outro utilizador
+    assert mock.authenticate('ninguem', 'segredo123') is None
 
 
-def test_mock_authenticator_without_configuration_lets_nobody_in():
-    assert auth.MockAuthenticator('', '').authenticate('', '') is None
-    assert auth.MockAuthenticator('teste', '').authenticate('teste', '') is None
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('', ()),
+        ('a:ica:x', (auth.MockUser('a', 'x', 'ica'),)),
+        (' a : nordigal :x ; b:outra:y;', (auth.MockUser('a', 'x', 'nordigal'), auth.MockUser('b', 'y', 'ica'))),
+        ('a:ica:;:ica:x;so-nome', ()),  # sem palavra-passe, sem utilizador, incompleto
+    ],
+)
+def test_parse_mock_users(text, expected):
+    assert auth.parse_mock_users(text) == expected
+
+
+def test_mock_authenticator_without_users_lets_nobody_in():
+    assert _mock('').authenticate('', '') is None
+    assert _mock('teste:ica:').authenticate('teste', '') is None
 
 
 # --- limite de tentativas -------------------------------------------------------------
@@ -108,7 +150,21 @@ def test_pages_redirect_to_login(anon_client, path):
     assert response.headers['location'] == '/login'
 
 
-@pytest.mark.parametrize('path', ['/login', '/api/health', '/static/app.css', '/static/login.js'])
+@pytest.mark.parametrize(
+    'path',
+    [
+        '/login',
+        '/api/health',
+        '/static/app.css',
+        '/static/login.js',
+        '/static/theme.js',
+        '/static/brand/ica/logo-negativo.png',
+        '/static/brand/nordigal/logo-negativo.png',
+        '/static/brand/nordigal/icone-64.png',
+        '/static/fonts/roboto-regular.woff2',
+        '/static/fonts/barlow-regular.woff2',
+    ],
+)
 def test_public_paths(anon_client, path):
     assert anon_client.get(path).status_code == HTTPStatus.OK
 
@@ -117,7 +173,7 @@ def test_login_sets_secure_session_cookie(anon_client, monkeypatch):
     monkeypatch.setattr(config, 'COOKIE_SECURE', True)
     response = anon_client.post('/api/auth/login', json={'username': TEST_USER, 'password': TEST_PASSWORD})
     assert response.status_code == HTTPStatus.OK
-    assert response.json() == {'username': TEST_USER, 'full_name': 'Utilizador de teste'}
+    assert response.json() == {'username': TEST_USER, 'full_name': 'Teste ICA', 'company': 'ica'}
     cookie = response.headers['set-cookie']
     assert cookie.startswith(f'{auth.COOKIE_NAME}=')
     for attribute in ('HttpOnly', 'Secure', 'SameSite=lax', f'Max-Age={config.SESSION_HOURS * HOUR}', 'Path=/'):
@@ -156,3 +212,26 @@ def test_login_without_secret_key_is_refused(anon_client, monkeypatch):
 def test_login_validates_input(anon_client):
     response = anon_client.post('/api/auth/login', json={'username': 'x', 'password': ''})
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+
+
+# --- identidade visual por empresa ------------------------------------------------------
+
+
+def test_interface_page_is_marked_with_the_company(client):
+    response = client.get('/')
+    assert '<html lang="pt-PT" data-company="ica">' in response.text
+    assert response.headers['cache-control'] == 'no-cache'
+
+
+def test_company_comes_from_the_user(anon_client):
+    anon_client.post('/api/auth/login', json={'username': TEST_USER_NORDIGAL, 'password': TEST_PASSWORD})
+    assert anon_client.get('/api/auth/me').json()['company'] == 'nordigal'
+    assert 'data-company="nordigal"' in anon_client.get('/').text
+
+
+def test_login_page_is_neutral(anon_client):
+    """Sem sessão não se sabe a empresa: a página de login é neutra e mostra as duas marcas."""
+    html = anon_client.get('/login').text
+    assert '<html lang="pt-PT" data-company="mixed">' in html
+    assert 'login-logo ica' in html
+    assert 'login-logo nordigal' in html

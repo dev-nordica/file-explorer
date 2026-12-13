@@ -2,6 +2,9 @@
 
 Todas as funções recebem a pasta raiz (`root`) e caminhos **relativos** a ela. Nenhum caminho vindo do
 utilizador é usado sem passar por `resolve_path`, que garante que fica dentro da raiz.
+
+Ficheiros e pastas com o atributo **oculto** do Windows nunca aparecem (como no Explorador do Windows com
+as opções por omissão), e o conteúdo de uma pasta oculta também não: ver `is_hidden`.
 """
 
 import fnmatch
@@ -28,6 +31,12 @@ logger = logging.getLogger(__name__)
 
 WILDCARDS = frozenset('*?')
 
+# Atributos do Windows chegam pela montagem CIFS no atributo estendido `user.cifs.dosattrib`
+# (4 bytes, little-endian). O cliente CIFS guarda-os ao listar a pasta: lê-los não faz pedidos à partilha.
+DOS_ATTRIBUTES_XATTR = 'user.cifs.dosattrib'
+FILE_ATTRIBUTE_HIDDEN = 0x2
+DOS_ATTRIBUTES_SIZE = 4
+
 
 class PathNotFoundError(Exception):
     """O caminho não existe ou está fora da pasta raiz."""
@@ -44,6 +53,36 @@ class NotAFilePathError(Exception):
 # ---------------------------------------------------------------------------
 # Caminhos
 # ---------------------------------------------------------------------------
+
+
+def is_hidden(path: str | os.PathLike[str]) -> bool:
+    """Indica se o Windows marca o ficheiro ou a pasta como oculto.
+
+    Sem o atributo (fora de uma montagem CIFS, como nos testes ou em desenvolvimento local) é `False`.
+
+    Args:
+        path: Caminho absoluto (não segue symlinks).
+
+    Returns:
+        `True` se tiver o atributo oculto.
+    """
+    try:
+        raw = os.getxattr(path, DOS_ATTRIBUTES_XATTR, follow_symlinks=False)
+    except OSError:
+        return False
+    if len(raw) < DOS_ATTRIBUTES_SIZE:
+        return False
+    return bool(int.from_bytes(raw[:DOS_ATTRIBUTES_SIZE], 'little') & FILE_ATTRIBUTE_HIDDEN)
+
+
+def _in_hidden(root: Path, candidate: Path) -> bool:
+    """`True` se `candidate` ou alguma pasta entre ele e a raiz (exclusive) for oculta."""
+    current = candidate
+    while current != root:
+        if is_hidden(current):
+            return True
+        current = current.parent
+    return False
 
 
 def clean_relative(path: str | None) -> str:
@@ -76,8 +115,8 @@ def resolve_path(root: Path, path: str | None, blocked: Blocklist | None = None)
         Caminho absoluto resolvido (symlinks incluídos).
 
     Raises:
-        PathNotFoundError: Se o caminho sair da raiz (por `..` ou symlink), não existir ou estiver numa
-            pasta proibida.
+        PathNotFoundError: Se o caminho sair da raiz (por `..` ou symlink), não existir, estiver numa
+            pasta proibida ou for oculto (ou estiver dentro de uma pasta oculta).
     """
     root_resolved = root.resolve()
     candidate = (root_resolved / clean_relative(path)).resolve()
@@ -88,6 +127,9 @@ def resolve_path(root: Path, path: str | None, blocked: Blocklist | None = None)
         raise PathNotFoundError(path)
     if blocked and blocked.blocks(to_relative(root_resolved, candidate), is_dir=candidate.is_dir()):
         logger.warning('Caminho numa pasta proibida rejeitado: %r', path)
+        raise PathNotFoundError(path)
+    if _in_hidden(root_resolved, candidate):
+        logger.info('Caminho oculto rejeitado: %r', path)
         raise PathNotFoundError(path)
     return candidate
 
@@ -205,7 +247,7 @@ def _sort_key(entry: Entry) -> tuple[bool, str]:
 def list_folder(builder: EntryBuilder, path: str | None, *, dirs_only: bool = False) -> FolderContent:
     """Lista o conteúdo de uma pasta (sem descer às subpastas).
 
-    Symlinks são ignorados. Entradas que não se conseguem ler são contadas em `skipped`.
+    Symlinks e entradas ocultas são ignorados. Entradas que não se conseguem ler são contadas em `skipped`.
 
     Args:
         builder: Construtor de entradas (raiz, UNC, fuso).
@@ -234,6 +276,8 @@ def list_folder(builder: EntryBuilder, path: str | None, *, dirs_only: bool = Fa
                 skipped += 1
                 continue
             if is_symlink or (dirs_only and not is_dir) or (is_dir and builder.is_blocked(entry, is_dir)):
+                continue
+            if is_hidden(entry.path):
                 continue
             entries.append(builder.from_dir_entry(entry, is_dir, _stat(entry)))
 
@@ -404,7 +448,7 @@ class SearchStats:
 
 
 def read_folder(folder: str, stats: SearchStats) -> tuple[list[os.DirEntry], list[os.DirEntry]]:
-    """Lê uma pasta e separa as subpastas dos ficheiros, ignorando symlinks.
+    """Lê uma pasta e separa as subpastas dos ficheiros, ignorando symlinks e entradas ocultas.
 
     Usado pela pesquisa direta e pela indexação.
 
@@ -431,7 +475,7 @@ def read_folder(folder: str, stats: SearchStats) -> tuple[list[os.DirEntry], lis
             is_dir, is_symlink = _classify(entry)
         except OSError:
             continue
-        if is_symlink:
+        if is_symlink or is_hidden(entry.path):
             continue
         if is_dir:
             subfolders.append(entry)

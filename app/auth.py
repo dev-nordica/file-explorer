@@ -2,7 +2,7 @@
 
 A validação da palavra-passe fica atrás de um `Authenticator`, para se poder trocar sem mexer no resto:
 
-- `MockAuthenticator` (agora): um só utilizador de teste, definido no `.env`.
+- `MockAuthenticator` (agora): utilizadores de teste definidos no `.env` (`AUTH_MOCK_USERS`), um por empresa.
 - Mais tarde: validar no login da API (`POST /api/v1/auth/login`), que devolve os dados do utilizador.
 
 Em qualquer caso, o browser só recebe um cookie de sessão do Explorer (`HttpOnly`, assinado com HMAC e com
@@ -24,6 +24,17 @@ logger = logging.getLogger(__name__)
 
 COOKIE_NAME = 'explorer_session'
 
+# Empresas com identidade visual própria (pastas `static/brand/<empresa>/` e regras em `app.css`).
+COMPANIES = ('ica', 'nordigal')
+DEFAULT_COMPANY = 'ica'
+COMPANY_NAMES = {'ica': 'ICA', 'nordigal': 'Nordigal'}
+
+
+def normalize_company(value: object) -> str:
+    """Devolve a empresa se for conhecida; senão a empresa por omissão."""
+    company = str(value or '').strip().casefold()
+    return company if company in COMPANIES else DEFAULT_COMPANY
+
 
 @dataclass(frozen=True)
 class User:
@@ -32,10 +43,12 @@ class User:
     Attributes:
         username: Identificador de login.
         full_name: Nome para mostrar.
+        company: Empresa (`COMPANIES`); define a identidade visual da interface.
     """
 
     username: str
     full_name: str = ''
+    company: str = DEFAULT_COMPANY
 
 
 class Authenticator(Protocol):
@@ -47,20 +60,63 @@ class Authenticator(Protocol):
 
 
 @dataclass(frozen=True)
-class MockAuthenticator:
-    """Um só utilizador de teste. Sem utilizador ou palavra-passe configurados, ninguém entra."""
+class MockUser:
+    """Utilizador de teste (`AUTH_MOCK_USERS`)."""
 
     username: str
     password: str
-    full_name: str = 'Utilizador de teste'
+    company: str = DEFAULT_COMPANY
+
+    @property
+    def full_name(self) -> str:
+        """Nome para mostrar, com a empresa (ex.: `Teste Nordigal`)."""
+        return f'Teste {COMPANY_NAMES[self.company]}'
+
+
+def parse_mock_users(text: str) -> tuple[MockUser, ...]:
+    """Lê `AUTH_MOCK_USERS`: entradas `utilizador:empresa:palavra-passe` separadas por `;`.
+
+    A palavra-passe pode ter `:` mas não `;`. Entradas sem utilizador ou sem palavra-passe são ignoradas;
+    uma empresa desconhecida passa à empresa por omissão.
+
+    Args:
+        text: Valor da variável.
+
+    Returns:
+        Os utilizadores de teste.
+    """
+    users: list[MockUser] = []
+    for raw in text.split(';'):
+        item = raw.strip()
+        if not item:
+            continue
+        username, _, rest = item.partition(':')
+        company, _, password = rest.partition(':')
+        if not (username.strip() and password):
+            logger.warning('Entrada de AUTH_MOCK_USERS ignorada: o formato é utilizador:empresa:palavra-passe')
+            continue
+        users.append(MockUser(username.strip(), password, normalize_company(company)))
+    return tuple(users)
+
+
+@dataclass(frozen=True)
+class MockAuthenticator:
+    """Utilizadores de teste (um por empresa, para testar e demonstrar). Sem nenhum, ninguém entra."""
+
+    users: tuple[MockUser, ...]
 
     def authenticate(self, username: str, password: str) -> User | None:
-        """Compara com o utilizador de teste (sem distinguir maiúsculas no nome; em tempo constante)."""
-        if not (self.username and self.password):
+        """Compara com cada utilizador de teste (sem distinguir maiúsculas no nome; em tempo constante)."""
+        given_user, given_password = username.strip().casefold().encode(), password.encode()
+        found = None
+        for user in self.users:
+            same_user = hmac.compare_digest(given_user, user.username.casefold().encode())
+            same_password = hmac.compare_digest(given_password, user.password.encode())
+            if same_user and same_password:
+                found = user
+        if found is None:
             return None
-        same_user = hmac.compare_digest(username.strip().casefold().encode(), self.username.casefold().encode())
-        same_password = hmac.compare_digest(password.encode(), self.password.encode())
-        return User(self.username, self.full_name) if same_user and same_password else None
+        return User(found.username, found.full_name, found.company)
 
 
 # ---------------------------------------------------------------------------
@@ -93,7 +149,7 @@ def create_session(user: User, secret: str, max_age: int, now: float | None = No
         Valor do cookie.
     """
     expires = int((now if now is not None else time.time()) + max_age)
-    payload = _b64(json.dumps({'u': user.username, 'n': user.full_name, 'exp': expires}).encode())
+    payload = _b64(json.dumps({'u': user.username, 'n': user.full_name, 'c': user.company, 'exp': expires}).encode())
     return f'{payload}.{_sign(payload, secret)}'
 
 
@@ -115,7 +171,7 @@ def read_session(token: str | None, secret: str, now: float | None = None) -> Us
         return None
     if expires < (now if now is not None else time.time()):
         return None
-    return User(username, full_name)
+    return User(username, full_name, normalize_company(data.get('c')))
 
 
 # ---------------------------------------------------------------------------

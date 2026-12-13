@@ -1,18 +1,90 @@
-/* Explorer — aspeto próximo do Explorador de Ficheiros do Windows 11 */
+/* Explorer — aspeto de Explorador de Ficheiros com a identidade da empresa do utilizador.
+   ICA (brandbook 2025): preto #000000 e laranja #da7f30, Roboto (por omissão).
+   Nordigal (normas gráficas 2020): azul #17385D, verde #00AC94 e cinza #F6F6F6, Barlow.
+   O servidor marca a página com <html data-company="...">; o tema claro/escuro é independente. */
 
+@font-face { font-family: Roboto; font-weight: 400; font-display: swap; src: url("/static/fonts/roboto-regular.woff2") format("woff2"); }
+@font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url("/static/fonts/roboto-medium.woff2") format("woff2"); }
+@font-face { font-family: Roboto; font-weight: 700; font-display: swap; src: url("/static/fonts/roboto-bold.woff2") format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url("/static/fonts/barlow-regular.woff2") format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url("/static/fonts/barlow-medium.woff2") format("woff2"); }
+@font-face { font-family: Barlow; font-weight: 700; font-display: swap; src: url("/static/fonts/barlow-bold.woff2") format("woff2"); }
+
+/* O tema segue o do sistema; o botão na barra fixa claro ou escuro (data-theme, guardado no browser). */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* --- empresa: ICA (omissão) ---------------------------------------------- */
 :root {
-  --bg: #ffffff;
-  --bg-soft: #f3f3f3;
-  --border: #e5e5e5;
-  --text: #1b1b1b;
-  --muted: #616161;
-  --accent: #0067c0;
-  --hover: #e5f3ff;
-  --selected: #cce8ff;
-  --selected-border: #99d1ff;
-  --danger: #c42b1c;
+  --ink: #000000;                 /* cor escura da marca */
+  --accent: #da7f30;              /* cor de destaque da marca */
+  --accent-hover: #c96f22;
+  --on-accent: #000000;           /* texto sobre o destaque (contraste 7:1) */
+  --bar-bg: #000000;
+  --bar-field: #1c1c1c;
+  --bar-border: #3a3a3a;
+  --bar-hover: #2a2a2a;
+  --bg: light-dark(#ffffff, #121212);
+  --bg-soft: light-dark(#f5f5f5, #1b1b1b);
+  --border: light-dark(#e2e2e2, #2f2f2f);
+  --page: light-dark(#ffffff, #262626);
+  --font: Roboto, "Segoe UI", system-ui, sans-serif;
+  --logo-bar: url("/static/brand/ica/logo-negativo.png");
+  --logo-bar-width: 65px;         /* mínimo digital do brandbook: 46 px */
+  --logo-bar-height: 26px;
+}
+
+/* --- empresa: Nordigal ----------------------------------------------------- */
+:root[data-company="nordigal"] {
+  --ink: #17385d;
+  --accent: #00ac94;
+  --accent-hover: #00967f;
+  --on-accent: #0d2238;           /* azul escuro sobre o verde: contraste 5,6:1 */
+  --bar-bg: #17385d;
+  --bar-field: #102a46;
+  --bar-border: #2f5178;
+  --bar-hover: #1f4570;
+  --bg: light-dark(#ffffff, #0e1824);
+  --bg-soft: light-dark(#f6f6f6, #132131);
+  --border: light-dark(#e1e4e8, #24364b);
+  --page: light-dark(#ffffff, #1c2b3c);
+  --font: Barlow, "Segoe UI", system-ui, sans-serif;
+  --logo-bar: url("/static/brand/nordigal/logo-negativo.png");
+  --logo-bar-width: 116px;        /* mínimo digital da versão horizontal: 108 px */
+  --logo-bar-height: 24px;
+}
+
+/* --- página de login: neutra, com as duas marcas (a empresa só se sabe depois de entrar) --- */
+:root[data-company="mixed"] {
+  --ink: #1f1f1f;
+  --accent: light-dark(#262626, #e6e6e6);
+  --accent-hover: light-dark(#3d3d3d, #ffffff);
+  --on-accent: light-dark(#ffffff, #000000);
+  --font: "Segoe UI", system-ui, sans-serif;
+}
+
+/* --- cores derivadas (iguais para as duas empresas) ------------------------ */
+:root {
+  --text: light-dark(#141414, #ededed);
+  --muted: light-dark(#5c5c5c, #a3a3a3);
+  --disabled: light-dark(#a6a6a6, #5f5f5f);
+  --hover: color-mix(in srgb, var(--accent) 10%, transparent);
+  --selected: color-mix(in srgb, var(--accent) 22%, transparent);
+  --selected-border: color-mix(in srgb, var(--accent) 58%, transparent);
+  --focus: light-dark(var(--ink), var(--accent));
+  --danger: light-dark(#b3261e, #ff8a80);
+  --danger-bg: light-dark(#fde7e9, #3b1618);
+  --notice-bg: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  --folder: var(--accent);
+  --folder-line: light-dark(color-mix(in srgb, var(--accent) 75%, black), color-mix(in srgb, var(--accent) 65%, white));
+  --page-line: light-dark(#8a8a8a, #8f8f8f);
+  --shadow: light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 45%));
+  --bar-text: #ffffff;
+  --bar-muted: #b9c0c8;
+
   --radius: 4px;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font);
   font-size: 13px;
   color: var(--text);
 }
@@ -40,11 +112,12 @@ button {
   cursor: pointer;
 }
 button:hover:not(:disabled) { background: var(--hover); }
-button:disabled { color: #a0a0a0; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.primary:hover { background: #005aa8; }
+button:disabled { color: var(--disabled); cursor: default; }
+/* laranja com texto preto: contraste 7:1 nos dois temas */
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* --- barra superior ------------------------------------------------------ */
 
@@ -52,9 +125,30 @@ button.primary:hover { background: #005aa8; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  background: var(--bg-soft);
-  border-bottom: 1px solid var(--border);
+  padding: 8px 12px;
+  background: var(--bar-bg);
+  color: var(--bar-text);
+  --focus: var(--accent);
+}
+.toolbar button { border-color: var(--bar-border); background: var(--bar-field); }
+.toolbar button:hover:not(:disabled) { background: var(--bar-hover); }
+.toolbar button:disabled { color: #6b6b6b; }
+.toolbar button.primary { border-color: var(--accent); background: var(--accent); }
+.toolbar button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+
+.brand { display: flex; align-items: center; gap: 10px; flex: none; padding-right: 6px; color: inherit; text-decoration: none; }
+.brand-logo {
+  display: block;
+  width: var(--logo-bar-width);
+  height: var(--logo-bar-height);
+  background: var(--logo-bar) left center / contain no-repeat;
+}
+.brand-name {
+  padding-left: 10px;
+  border-left: 1px solid var(--bar-border);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
 }
 
 .nav-buttons { display: flex; gap: 2px; }
@@ -63,10 +157,9 @@ button.primary:hover { background: #005aa8; }
   width: 30px;
   height: 30px;
   padding: 0;
-  border-color: transparent;
-  background: transparent;
   font-size: 16px;
 }
+.toolbar .icon-btn { border-color: transparent; background: transparent; }
 
 .breadcrumb {
   flex: 1;
@@ -75,13 +168,13 @@ button.primary:hover { background: #005aa8; }
   min-width: 0;
   height: 30px;
   padding: 0 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--bar-border);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--bar-field);
   overflow: hidden;
   white-space: nowrap;
 }
-.breadcrumb button {
+.toolbar .breadcrumb button {
   flex: none;
   border: 0;
   background: transparent;
@@ -90,17 +183,20 @@ button.primary:hover { background: #005aa8; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.breadcrumb .sep { color: var(--muted); padding: 0 2px; }
+.breadcrumb .sep { color: var(--bar-muted); padding: 0 2px; }
 
-.search { display: flex; gap: 4px; width: min(420px, 40vw); }
+.search { display: flex; gap: 4px; width: min(420px, 36vw); }
 .search input {
   flex: 1;
   min-width: 0;
   height: 30px;
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--bar-border);
   border-radius: var(--radius);
+  background: var(--bar-field);
+  color-scheme: dark;
 }
+.search input::placeholder { color: var(--bar-muted); }
 
 /* --- filtros ------------------------------------------------------------- */
 
@@ -111,6 +207,7 @@ button.primary:hover { background: #005aa8; }
   gap: 6px 14px;
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
   color: var(--muted);
 }
 .filters label { display: inline-flex; align-items: center; gap: 6px; }
@@ -123,6 +220,7 @@ button.primary:hover { background: #005aa8; }
   background: var(--bg);
 }
 .filters input[type="text"] { width: 130px; }
+.filters input[type="checkbox"] { accent-color: var(--accent); }
 
 /* --- painéis ------------------------------------------------------------- */
 
@@ -150,13 +248,14 @@ button.primary:hover { background: #005aa8; }
   align-items: center;
   gap: 4px;
   height: 26px;
+  margin: 0 4px;
   padding: 0 6px;
   border-radius: var(--radius);
   cursor: pointer;
   white-space: nowrap;
 }
 .node:hover { background: var(--hover); }
-.node.current { background: var(--selected); }
+.node.current { background: var(--selected); box-shadow: inset 3px 0 0 var(--accent); }
 .node .label { overflow: hidden; text-overflow: ellipsis; }
 
 .toggle {
@@ -170,6 +269,7 @@ button.primary:hover { background: #005aa8; }
   font-size: 10px;
   line-height: 16px;
 }
+.toggle:hover:not(:disabled) { background: transparent; color: var(--text); }
 .toggle::before { content: "\25B8"; }
 li.expanded > .node .toggle::before { content: "\25BE"; }
 li.leaf > .node .toggle { visibility: hidden; }
@@ -179,9 +279,9 @@ li.leaf > .node .toggle { visibility: hidden; }
 .banner {
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
-  background: #fff8e6;
+  background: var(--notice-bg);
 }
-.banner.error { background: #fde7e9; color: var(--danger); }
+.banner.error { background: var(--danger-bg); color: var(--danger); }
 
 .table-wrap { flex: 1; overflow: auto; }
 
@@ -194,14 +294,15 @@ li.leaf > .node .toggle { visibility: hidden; }
   border-bottom: 1px solid var(--border);
   padding: 6px 8px;
   text-align: left;
-  font-weight: normal;
+  font-weight: 500;
   color: var(--muted);
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
 }
-.list th:hover { background: var(--hover); }
-.list th.sorted::after { content: " \25B4"; }
+.list th:hover { background: var(--hover); color: var(--text); }
+.list th.sorted { color: var(--text); }
+.list th.sorted::after { content: " \25B4"; color: var(--accent); }
 .list th.sorted.desc::after { content: " \25BE"; }
 
 .list td {
@@ -234,6 +335,9 @@ li.leaf > .node .toggle { visibility: hidden; }
 .name span { overflow: hidden; text-overflow: ellipsis; }
 
 .icon { flex: none; width: 18px; height: 18px; }
+.icon .folder { fill: var(--folder); stroke: var(--folder-line); }
+.icon .page { fill: var(--page); stroke: var(--page-line); }
+.icon .fold { fill: none; stroke: var(--page-line); }
 
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 
@@ -250,7 +354,7 @@ li.leaf > .node .toggle { visibility: hidden; }
   color: var(--muted);
 }
 .actions { display: flex; gap: 6px; }
-.actions button { padding: 2px 10px; }
+.actions button { padding: 2px 10px; color: var(--text); }
 .status-index { margin-left: auto; }
 .status-index.warning { color: var(--danger); }
 
@@ -263,50 +367,87 @@ li.leaf > .node .toggle { visibility: hidden; }
   transform: translateX(-50%);
   max-width: 80vw;
   padding: 8px 14px;
+  border-left: 3px solid var(--accent);
   border-radius: var(--radius);
-  background: #2b2b2b;
+  background: #1f1f1f;
   color: #fff;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 25%);
 }
-.toast.error { background: var(--danger); }
+.toast.error { border-left-color: #ff8a80; }
 
-@media (max-width: 760px) {
-  .tree-pane { display: none; }
-  .search { width: 50vw; }
-  .col-type, .list td.type { display: none; }
+/* --- utilizador, tema e login -------------------------------------------- */
+
+.user { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.user-name { color: var(--bar-muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+
+.theme-btn::before { content: "\263E"; }
+:root[data-theme="dark"] .theme-btn::before { content: "\2600"; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-btn::before { content: "\2600"; }
 }
-
-/* --- utilizador e login -------------------------------------------------- */
-
-.user { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.user-name { color: var(--muted); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 
 body.login-page {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 20px;
   background: var(--bg-soft);
 }
 
 .login-box {
+  position: relative;
+  overflow: hidden;
   width: min(360px, 92vw);
-  padding: 28px 28px 24px;
+  padding: 32px 28px 24px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
+  box-shadow: 0 8px 24px var(--shadow);
 }
-.login-box h1 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; font-weight: 600; }
-.login-box h1 .icon { width: 28px; height: 28px; }
-.login-subtitle { margin: 4px 0 20px; color: var(--muted); }
+/* faixa no topo: metade laranja ICA, metade verde Nordigal */
+.login-box::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(90deg, #da7f30 50%, #00ac94 50%);
+}
+.login-logos { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 0 0 18px; }
+.login-logos .divider { width: 1px; height: 44px; background: var(--border); }
+.login-logo { display: block; height: 56px; background: center / contain no-repeat; }
+/* tamanhos mínimos: ICA com assinatura 90 px, Nordigal principal sem assinatura 73 px */
+.login-logo.ica { width: 114px; background-image: url("/static/brand/ica/login-positivo.png"); }
+.login-logo.nordigal { width: 94px; background-image: url("/static/brand/nordigal/login-positivo.png"); }
+:root[data-theme="dark"] .login-logo.ica { background-image: url("/static/brand/ica/login-negativo.png"); }
+:root[data-theme="dark"] .login-logo.nordigal { background-image: url("/static/brand/nordigal/login-negativo.png"); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .login-logo.ica { background-image: url("/static/brand/ica/login-negativo.png"); }
+  :root:not([data-theme="light"]) .login-logo.nordigal { background-image: url("/static/brand/nordigal/login-negativo.png"); }
+}
+.login-box h1 { margin: 0; font-size: 20px; font-weight: 500; text-align: center; }
+.login-subtitle { margin: 4px 0 22px; color: var(--muted); text-align: center; }
 .login-box form { display: flex; flex-direction: column; gap: 14px; }
 .login-box label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
 .login-box input {
-  height: 34px;
+  height: 36px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  background: var(--bg);
   color: var(--text);
 }
-.login-box button { height: 34px; }
-.login-error { padding: 8px 10px; border-radius: var(--radius); background: #fde7e9; color: var(--danger); }
+.login-box input:focus-visible { outline-color: var(--accent); }
+.login-box button { height: 36px; }
+.login-error { padding: 8px 10px; border-radius: var(--radius); background: var(--danger-bg); color: var(--danger); }
+
+@media (max-width: 1100px) {
+  .brand-name { display: none; }
+}
+
+@media (max-width: 760px) {
+  .tree-pane { display: none; }
+  .user-name { display: none; }
+  .search { width: 46vw; }
+  .col-type, .list td.type { display: none; }
+}

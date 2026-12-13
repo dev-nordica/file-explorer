@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 BATCH_SIZE = 5000
 MIN_TRIGRAM = 3
-SCHEMA_VERSION = '1'
+SCHEMA_VERSION = '2'  # 2: sem ficheiros e pastas ocultos (um índice antigo é reconstruído)
 
 _SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

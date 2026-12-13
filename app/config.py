@@ -28,5 +28,5 @@ SESSION_HOURS: int = config('SESSION_HOURS', default=8, cast=int)
 COOKIE_SECURE: bool = config('COOKIE_SECURE', default=True, cast=bool)
 # Forma de validar as credenciais. Por agora só 'mock' (um utilizador de teste); depois, o login da API.
 AUTH_BACKEND: str = config('AUTH_BACKEND', default='mock')
-AUTH_MOCK_USERNAME: str = config('AUTH_MOCK_USERNAME', default='')
-AUTH_MOCK_PASSWORD: str = config('AUTH_MOCK_PASSWORD', default='')
+# Utilizadores de teste (mock): utilizador:empresa:palavra-passe, separados por ;
+AUTH_MOCK_USERS: str = config('AUTH_MOCK_USERS', default='')
