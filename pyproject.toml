@@ -1,0 +1,46 @@
+[project]
+name = "explorer"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.168.0",
+    "python-decouple>=3.8",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+    "taskipy>=1.14.1",
+]
+
+[tool.ruff]
+extend-exclude = ['.venv-docs', 'site']
+line-length = 120
+
+[tool.ruff.lint]
+preview = true
+select = ['I', 'F', 'E', 'W', 'PL', 'PT']
+
+[tool.ruff.format]
+preview = true
+quote-style = 'single'
+
+[tool.pytest.ini_options]
+testpaths = ['tests']
+
+[tool.taskipy.tasks]
+# Servidor (porta 8002; a 8000 e a 8001 são da API)
+dev = "uvicorn app.main:app --reload --host 0.0.0.0 --port 8002"
+start = "uvicorn app.main:app --host 0.0.0.0 --port 8002"
+
+# Qualidade
+lint = "ruff check . && ruff format --check ."
+test = "pytest"
+
+# Documentação (Zensical num ambiente próprio, .venv-docs; ver docs/dev/docs.md)
+docs-install = "uv venv --clear .venv-docs && uv pip install -p .venv-docs -r docs/requirements.txt"
+docs-serve = ".venv-docs/bin/zensical serve -a 0.0.0.0:8003"
+docs-build = ".venv-docs/bin/zensical build --strict --clean"

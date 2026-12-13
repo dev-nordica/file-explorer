@@ -1,0 +1,57 @@
+# Roadmap
+
+Memória entre sessões: o objetivo, as decisões, o estado de cada fase e o registo de progresso.
+Ler antes de mudar código.
+
+## Objetivo
+
+Uma ferramenta interna (rede da empresa + VPN) para pesquisar ficheiros na partilha Windows
+`\\ndgfs01\DATA$` por nome ou parte do nome, extensão e data, percorrendo toda a árvore. A interface é
+parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem de ser leve.
+
+## Decisões
+
+| Data | Decisão | Motivo |
+|---|---|---|
+| 2026-12-12 | Python + FastAPI em vez de Rust | o trabalho depende do disco e da rede (SMB), não do CPU; o `os.scandir` está implementado em C; o ganho real vem do índice |
+| 2026-12-12 | Índice SQLite FTS5 desde o início | percorrer pastas por SMB é lento |
+| 2026-12-12 | Frontend HTML/CSS/JS sem framework | simples, sem build, leve |
+| 2026-12-12 | Desenvolvimento no `nordica-python`, código só no volume | o mesmo modelo do projeto `api` |
+| 2026-12-12 | Partilha montada por volume Docker CIFS, só leitura, com `FS_*` no `.env` do compose | sem `sudo` nem `cifs-utils` no host; a partilha definitiva ainda não está decidida |
+| 2026-12-12 | Conta de serviço de domínio dedicada, só leitura | todos os utilizadores veem o que essa conta lê |
+| 2026-12-12 | Documentação funcional (`utilizador/`) e técnica (`dev/`) separadas, com Zensical | o mesmo modelo do projeto `api` |
+
+## Fases
+
+| Fase | Conteúdo | Estado |
+|---|---|---|
+| 0 | projeto uv, ruff, taskipy, CLAUDE.md, documentação, montagem da partilha | feita, exceto: conta de serviço (montada com conta pessoal) e git no host |
+| 1 | `fs.py`: `/api/tree`, `/api/list`, `/api/download`, pesquisa direta, testes | feita (2026-12-12) |
+| 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | por fazer |
+| 3 | interface estilo Explorer e login | por fazer |
+| 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
+
+### Fase 4: requisitos para acesso na rede e na VPN
+
+1. Só o Caddy publica portas: `443` (e `80` para redirecionar), ligado ao IP interno (`10.250.30.23:443:443`).
+2. Firewall do NDGDKR: 443 só das sub-redes da empresa e da VPN. O Docker contorna o `ufw`: controlar pelo
+   IP de ligação e/ou pela cadeia `DOCKER-USER`.
+3. IT: encaminhamento e firewall das sub-redes de utilizadores e da pool da VPN até `10.250.30.23:443`.
+4. DNS interno: um nome (ex. `explorer.psm.local`) para `10.250.30.23`, resolvível pela VPN.
+5. HTTPS com certificado da CA interna `PSM-NDGTOOLS-CA`.
+6. NDGDKR → ndgfs01 TCP 445 (já aberta) e conta de serviço com credenciais fora da imagem e do git.
+
+## Registo de progresso
+
+- **2026-12-12**: plano aprovado. Criado `/projects/explorer` (uv, Python 3.14.4, FastAPI, ruff, taskipy,
+  `/api/health` com teste). Confirmado que o NDGDKR e o container chegam a `10.250.30.11:445`; o host não
+  resolve `ndgfs01`. Criada a documentação funcional e técnica. Preparada a montagem CIFS.
+- **2026-12-12**: montagem aplicada no `nordica-python` (volume `nordica-fileserver` em `/data`, só leitura;
+  portas 8002/8003 publicadas em `127.0.0.1`). A partilha é `DATA$`, não `data`; o `device` tem de usar o IP.
+  Conta pessoal por agora.
+- **2026-12-12**: medição da partilha com `find` (conta pessoal): 306 759 ficheiros e 23 673 pastas; ~33 s por percurso completo (66 s para os dois `find`). Confirma o índice como pesquisa por defeito; reindexar a cada 60 min é viável.
+- **2026-12-12**: fase 1. `app/fs.py` (validação de caminhos, listagem, pesquisa direta em gerador),
+  `app/schemas.py` e rotas `/api/tree`, `/api/list`, `/api/search` (NDJSON) e `/api/download`. Novas
+  variáveis `TIMEZONE` e `SEARCH_TIMEOUT_SECONDS`. 62 testes (árvore temporária, `..`, symlinks, permissões,
+  datas no fuso de Lisboa, limites). Na partilha real: listar 0,01–0,1 s; pesquisa na partilha toda ~20 s
+  (23 506 pastas, 167 sem permissão); download de nome com acentos OK. A pesquisa ainda é sempre direta.

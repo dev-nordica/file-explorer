@@ -1,0 +1,61 @@
+# Primeiros passos
+
+O projeto corre **só dentro do container `nordica-python`**, no servidor Linux NDGDKR. O código está em
+`/projects/explorer` (volume `nordica-python-projects`). Não há cópia na máquina Windows.
+
+## Acesso
+
+Do Windows, por SSH com o alias `servidor-linux` (`~/.ssh/config`, chave `~/.ssh/servidores/ubuntu_docker`):
+
+```bash
+alias ex='ssh servidor-linux docker exec -w /projects/explorer nordica-python'
+```
+
+!!! note "Contexto Docker"
+    O contexto `remote-docker-python` aponta para o IP sem a chave configurada e falha com
+    `Permission denied (publickey)`. Usar o alias `servidor-linux`.
+
+## Instalação
+
+```bash
+ex cp .env.example .env    # e preencher
+ex uv sync
+```
+
+O container não tem `python` fora do uv: usar sempre `uv run`.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `ex uv run task dev` | servidor com reload na porta 8002 |
+| `ex uv run task start` | servidor sem reload |
+| `ex uv run pytest` | testes (`pytest tests/test_x.py::test_nome` para um só) |
+| `ex uv run task lint` | `ruff check` + `ruff format --check` |
+| `ex uv run ruff format .` | formatação |
+| `ex uv run task docs-install` | cria o `.venv-docs` da documentação |
+| `ex uv run task docs-serve` | documentação com live reload na porta 8003 |
+| `ex uv run task docs-build` | gera `site/` e falha em avisos |
+
+## Abrir no browser
+
+As portas 8002 e 8003 estão publicadas só em `127.0.0.1` do servidor. Do Windows, abrir um túnel:
+
+```bash
+ssh -N -L 8002:localhost:8002 -L 8003:localhost:8003 servidor-linux
+```
+
+e usar `http://localhost:8002` (aplicação; até à fase 3 abre o Swagger) e `http://localhost:8003`
+(documentação). O terminal do túnel não mostra nada: é normal, basta deixá-lo aberto. O `0.0.0.0` que o
+uvicorn mostra quer dizer "todas as interfaces" do container, não é um endereço para o browser.
+
+## Git
+
+O container não tem `git`: o git corre no host, na pasta
+`/var/lib/docker/volumes/nordica-python-projects/_data/explorer` (com `sudo`).
+
+## Copiar ficheiros para o container
+
+```bash
+tar -C <pasta-local> -cf - . | ssh servidor-linux docker exec -i -w /projects/explorer nordica-python tar -xf -
+```

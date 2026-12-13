@@ -1,0 +1,21 @@
+# Pontos de atenção
+
+- **Contexto Docker `remote-docker-python`**: falha com `Permission denied (publickey)` porque aponta
+  para o IP sem a chave. Usar `ssh servidor-linux`.
+- **DNS do host**: o NDGDKR não resolve `ndgfs01` (nem `ndgfs01.psm.local`). A montagem usa o IP em `FS_IP`.
+  Se o IP do servidor Windows mudar, a montagem deixa de funcionar.
+- **Montagem com credenciais pessoais**: desde 2026-12-12 a partilha está montada com a conta de um
+  programador (temporário). Trocar `FS_USER`/`FS_PASSWORD` pela conta de serviço e recriar o volume.
+- **`$` no `.env` do compose**: valores com `$` (ex. `DATA$`) têm de estar entre aspas simples.
+- **Falha da montagem pára a API**: se o volume CIFS não montar, o `nordica-python` não arranca.
+  O compose anterior está em `docker-compose.yml.bak-20261212` na pasta do compose.
+- **Pastas pessoais em `UTILIZADORES/`**: a partilha `DATA$` inclui as pastas pessoais. Com a conta pessoal,
+  167 pastas não eram legíveis, mas outras eram. A conta de serviço tem de ser definida com o IT
+  para não expor pastas pessoais a todos (ou a raiz passar a ser uma subpasta, ex. `PARTILHA`).
+- **Pesquisa direta lenta na partilha toda**: ~20 s. A fase 2 (índice) resolve; até lá, pesquisar numa
+  subpasta.
+- **Logs em `DEBUG=True`**: cada pasta sem permissão gera uma linha `DEBUG`. Em produção, `DEBUG=False`.
+- **Permissões únicas**: todos os utilizadores veem o que a conta de serviço lê. As permissões NTFS
+  de cada pessoa não são aplicadas.
+- **Container partilhado**: alterar o compose do `nordica-python` interrompe a API.
+- **Aviso do pytest**: `StarletteDeprecationWarning` sobre o `httpx` no `TestClient`. Sem impacto por agora.

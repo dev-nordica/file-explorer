@@ -1,0 +1,3 @@
+# Configuração
+
+::: app.config

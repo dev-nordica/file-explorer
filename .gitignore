@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+
+# Ambientes e segredos
+.venv
+.env
+
+# Índice SQLite e dados locais
+var/
+
+# logs
+logs/
+*.log
+
+# Docs
+site/
+.venv-docs/
+
+# Agents (o CLAUDE.md é versionado; só as preferências locais ficam fora)
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Caches de ferramentas
+.cache/

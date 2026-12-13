@@ -1,0 +1,8 @@
+# Dependências exclusivas da documentação (Zensical), fora do pyproject.toml.
+#
+# Instalação:
+#   uv run task docs-install
+
+zensical>=0.1.3,<0.2
+mkdocstrings-python>=2.0,<3  # handler Python do mkdocstrings (o Zensical não o instala)
+ruff>=0.17  # usado pelo mkdocstrings para formatar assinaturas
