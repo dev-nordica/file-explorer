@@ -25,10 +25,11 @@
   reconstrói. Uma recarga a meio de uma indexação interrompe-a (fica o índice anterior).
 - **Pastas proibidas iguais para todos**: até haver login, a lista é global. Quem tiver acesso à partilha
   pelo Windows continua a ver essas pastas lá; o bloqueio é só nesta aplicação.
-- **Login no AD à espera da conta de serviço**: o código Kerberos está feito e testado (KDC real só com um
-  utilizador inexistente), mas falta a conta de serviço com o SPN `HTTP/explorer.psm.local`. Até lá fica
-  `AUTH_BACKEND=mock`. Com `KERBEROS_VERIFY_KDC=False` dá para testar contas reais, mas **sem proteção contra
-  um KDC falso**: nunca assim em produção.
+- **Login no AD à espera do SPN**: a conta de serviço existe (`adsearch`, palavra-passe válida, lê o LDAP), mas
+  não tem o SPN `HTTP/explorer.psm.local`. Com `KERBEROS_VERIFY_KDC=True` o login responde 503 ("SPN em falta").
+  Falta a IT correr `setspn -S HTTP/explorer.psm.local PSM\adsearch`. Testado em 2026-12-14 com uma conta real e
+  `KERBEROS_VERIFY_KDC=False` (só no servidor de verificação): login, nome e empresa (Nordigal) certos.
+  `adsearch` parece ser uma conta genérica: confirmar com a IT se fica para o Explorer ou se se cria uma própria.
 - **Sem LDAPS nos controladores**: por isso o login usa Kerberos. Se um dia a IT ativar o LDAPS, o Kerberos
   continua válido; não é preciso mudar.
 - **Bloqueio de contas**: o Explorer para ao fim de 3 falhas em 30 minutos, mas o AD conta as falhas de todo o

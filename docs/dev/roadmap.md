@@ -47,7 +47,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | feita (2026-12-13) |
 | 3 | interface estilo Explorer | feita (2026-12-13) |
 | 3b | login com utilizador de teste (`mock`), sessão em cookie, limite de tentativas | feita (2026-12-13) |
-| 3c | login no Active Directory por Kerberos (`AUTH_BACKEND=kerberos`) | código feito (2026-12-14); falta a conta de serviço com SPN para ativar |
+| 3c | login no Active Directory por Kerberos (`AUTH_BACKEND=kerberos`) | código feito e testado com conta real (2026-12-14); falta o SPN na conta de serviço `adsearch` |
 | 3d | identidade visual por empresa (ICA e Nordigal: cores, fonte, logótipos) e tema claro/escuro | feita (2026-12-13) |
 | 3e | pesquisa no texto dos PDF (mesma caixa, excertos) e filtro Tipo configurável (`FILE_TYPES`) | feita (2026-12-14) |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
@@ -124,3 +124,6 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   texto; excertos com as palavras realçadas. Filtro Tipo a partir de `FILE_TYPES` (`/api/file-types`).
   Sem OCR por agora. Primeira passagem na partilha: 19,5 min, 10 318 PDF com texto, 206 MB; pesquisa na partilha inteira
   0,4–0,8 s. 286 testes.
+- **2026-12-14**: conta de serviço `adsearch` no `.env` (palavra-passe válida, LDAP cifrado lido), mas sem SPN.
+  Login com uma conta real com `KERBEROS_VERIFY_KDC=False` só no servidor de verificação: 200 em ~0,15 s, nome e
+  empresa (Nordigal) lidos do AD. Falta o `setspn` para ligar a prova do KDC.
