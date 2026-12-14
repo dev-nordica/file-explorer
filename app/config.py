@@ -15,7 +15,25 @@ INDEX_PATH: Path = Path(config('INDEX_PATH', default='var/index.db'))
 REINDEX_MINUTES: int = config('REINDEX_MINUTES', default=30, cast=int)
 INDEX_ENABLED: bool = config('INDEX_ENABLED', default=True, cast=bool)
 
+# Pesquisa no conteúdo (texto dos ficheiros). Tipos separados por vírgulas; só os que têm extrator (por agora pdf).
+CONTENT_TYPES: tuple[str, ...] = tuple(
+    t.strip().lstrip('.').casefold() for t in config('CONTENT_TYPES', default='pdf').split(',') if t.strip(' .')
+)
+CONTENT_INDEX_PATH: Path = Path(config('CONTENT_INDEX_PATH', default=str(INDEX_PATH.with_name('content.db'))))
+CONTENT_MAX_MB: int = config('CONTENT_MAX_MB', default=50, cast=int)  # ficheiros maiores não se leem
+CONTENT_MAX_CHARS: int = config('CONTENT_MAX_CHARS', default=500_000, cast=int)  # texto guardado por ficheiro
+CONTENT_TIMEOUT_SECONDS: int = config('CONTENT_TIMEOUT_SECONDS', default=60, cast=int)  # por ficheiro
+# Máximo de resultados encontrados pelo conteúdo: cada excerto relê o texto do ficheiro (200 ≈ 0,5 s).
+CONTENT_MAX_RESULTS: int = config('CONTENT_MAX_RESULTS', default=200, cast=int)
+
 MAX_RESULTS: int = config('MAX_RESULTS', default=5000, cast=int)
+
+# Opções do filtro "Tipo": Nome=ext,ext;Nome=ext;... (pela ordem do menu). Ver fs.parse_file_types.
+FILE_TYPES: str = config(
+    'FILE_TYPES',
+    default='PDF=pdf;Word=doc,docx,odt,rtf;Excel=xls,xlsx,xlsm,csv,ods;PowerPoint=ppt,pptx,odp;'
+    'Imagens=jpg,jpeg,png,gif,bmp,tif,tiff,heic;Email=msg,eml;Compactados=zip,rar,7z;Texto=txt',
+)
 SEARCH_TIMEOUT_SECONDS: int = config('SEARCH_TIMEOUT_SECONDS', default=120, cast=int)
 
 # Pastas proibidas (JSON). Sem ficheiro, ou vazio, nada é bloqueado. Ver app/blocked.py.
@@ -26,7 +44,7 @@ SECRET_KEY: str = config('SECRET_KEY', default='')
 SESSION_HOURS: int = config('SESSION_HOURS', default=8, cast=int)
 # Cookie só por HTTPS: False em desenvolvimento (túnel em http://localhost), True em produção.
 COOKIE_SECURE: bool = config('COOKIE_SECURE', default=True, cast=bool)
-# Forma de validar as credenciais. Por agora só 'mock' (um utilizador de teste); depois, o login da API.
+# Forma de validar as credenciais: 'mock' (utilizadores de teste) ou 'kerberos' (contas do AD).
 AUTH_BACKEND: str = config('AUTH_BACKEND', default='mock')
 # Utilizadores de teste (mock): utilizador:empresa:palavra-passe, separados por ;
 AUTH_MOCK_USERS: str = config('AUTH_MOCK_USERS', default='')

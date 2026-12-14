@@ -49,6 +49,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 3b | login com utilizador de teste (`mock`), sessão em cookie, limite de tentativas | feita (2026-12-13) |
 | 3c | login no Active Directory por Kerberos (`AUTH_BACKEND=kerberos`) | código feito (2026-12-14); falta a conta de serviço com SPN para ativar |
 | 3d | identidade visual por empresa (ICA e Nordigal: cores, fonte, logótipos) e tema claro/escuro | feita (2026-12-13) |
+| 3e | pesquisa no texto dos PDF (mesma caixa, excertos) e filtro Tipo configurável (`FILE_TYPES`) | feita (2026-12-14) |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
 
 ### Fase 4: requisitos para acesso na rede e na VPN
@@ -118,3 +119,8 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   e LDAP cifrado (nome, `company`). Palavra-passe expirada 403, AD em baixo 503. Limite por conta (3 em 30 min).
   Medido no AD: sem LDAPS em nenhum DC; bloqueio a 5 falhas/30 min. Prova no KDC real com utilizador
   inexistente e passagem ao controlador seguinte. 261 testes. Falta a conta de serviço (IT) para ativar.
+- **2026-12-14**: pesquisa no texto dos PDF (fase 3e). `app/content.py`: índice próprio (`var/content.db`, FTS5),
+  incremental, com extração `pypdfium2` num processo filho com tempo máximo. A caixa de pesquisa junta nome e
+  texto; excertos com as palavras realçadas. Filtro Tipo a partir de `FILE_TYPES` (`/api/file-types`).
+  Sem OCR por agora. Primeira passagem na partilha: 19,5 min, 10 318 PDF com texto, 206 MB; pesquisa na partilha inteira
+  0,4–0,8 s. 286 testes.

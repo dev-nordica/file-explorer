@@ -11,6 +11,7 @@
 | `app/main.py` | aplicação FastAPI, rotas, ficheiros estáticos, arranque do indexador |
 | `app/fs.py` *(fase 1)* | listar pastas, pesquisa direta, validação de caminhos |
 | `app/index.py` *(fase 2)* | índice SQLite e consultas |
+| `app/content.py` | índice do texto dos ficheiros (PDF) e pesquisa no conteúdo |
 | `app/auth.py` | login: `Authenticator`, sessão em cookie assinado, limite de tentativas |
 | `app/ad.py` | login no Active Directory por Kerberos (`KerberosAuthenticator`) |
 | `app/blocked.py` | pastas proibidas: leitura do JSON (com cache por data/tamanho) e regras |
@@ -28,7 +29,8 @@
 | `GET /api/search?path=&q=&ext=&from=&to=&limit=&live=` | feito | pesquisa em NDJSON; usa o índice e, com `live=true` (ou sem índice), percorre as pastas |
 | `GET /api/download?path=` | feito | descarregar ficheiro (anexo, nome UTF-8) |
 | `HEAD /api/download?path=` | feito | só confirma que o ficheiro existe e pode ser lido (a interface usa-o antes do download) |
-| `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro |
+| `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro; e do índice de conteúdo (`content_*`) |
+| `GET /api/file-types` | feito | opções do filtro Tipo (`FILE_TYPES`): `[{"label", "extensions"}]` |
 | `GET /login` | feito | página de login (com sessão, redireciona para `/`) |
 | `POST /api/auth/login` | feito | `{"username", "password"}` → abre a sessão (cookie); 401 credenciais erradas; 429 tentativas a mais |
 | `POST /api/auth/logout` | feito | termina a sessão (204) |
@@ -136,6 +138,35 @@ O teste `test_index_matches_live_search` garante que o índice devolve o mesmo q
 | Indexação completa | 34 s (306 762 ficheiros, 23 672 pastas, 167 ignoradas) |
 | Tamanho do índice | 147 MB |
 | Pesquisas | 2–20 ms; 150–190 ms quando chegam às 5000 (ex. todos os PDF) |
+
+## Pesquisa no conteúdo (PDF)
+
+A mesma caixa pesquisa o nome **e** o texto dos ficheiros. No índice (não na pesquisa em tempo real), depois dos
+resultados pelo nome vêm os ficheiros com o texto no conteúdo, até `CONTENT_MAX_RESULTS`, cada um com um excerto
+(`Entry.snippet`, palavras entre `\x02` e `\x03`, que a interface realça com `<mark>`). Por agora só PDF;
+outro tipo precisa de um extrator em `content.EXTRACTORS`.
+
+| Parte | Como |
+|---|---|
+| Base | `var/content.db` (`CONTENT_INDEX_PATH`), separada do índice de nomes, em WAL (lê-se enquanto se escreve) |
+| Tabelas | `docs(path, file_size, file_mtime, status, chars, indexed_at)` e FTS5 `texts(body)` com `unicode61 remove_diacritics 2` |
+| Que ficheiros | os do índice de nomes com extensão em `CONTENT_TYPES`: ocultos e pastas proibidas já ficam de fora |
+| Quando | `ContentIndexer` (thread): depois de cada novo índice de nomes; o mais recente primeiro |
+| Incremental | só lê os ficheiros novos ou com outro tamanho/data; os que saem do índice de nomes saem daqui |
+| Extração | `pypdfium2`, num processo filho (`Extractor`, `spawn`, `nice 10`), com `CONTENT_TIMEOUT_SECONDS` por ficheiro; se encravar ou rebentar, é morto e recriado |
+| Estados | `ok`, `empty` (sem texto: digitalizado), `denied` (sem permissão), `too_big` (> `CONTENT_MAX_MB`), `error` |
+| Pergunta | cada palavra como início de palavra (`"relatorio"* "vendas"*`), todas obrigatórias; padrões com `*`/`?` não vão ao conteúdo |
+| Filtros | pasta, tipo e data aplicam-se pelo índice de nomes (`ATTACH` e `index._where`); ordem por relevância (`rank`) |
+
+### Medições (2026-12-14, partilha real, conta pessoal)
+
+| | |
+|---|---|
+| Primeira passagem | 19,5 min para 40 310 PDF (~35 por segundo, 2 CPU) |
+| Resultado | 10 318 com texto, 15 599 sem texto (digitalizados), 14 372 sem permissão (IDQA, IDRH, ISECRETARIADO), 14 maiores que 50 MB, 7 danificados |
+| Tamanho | `content.db` com 206 MB (136 milhões de caracteres) |
+| Pesquisa | a consulta FTS demora milissegundos; os excertos custam ~1 ms cada, porque o `snippet()` volta a ler o texto todo. Partilha inteira com 200 resultados pelo texto: 0,4–0,8 s; numa pasta: ~50 ms |
+| Passagens seguintes | só os PDF novos ou alterados |
 
 ## Login
 

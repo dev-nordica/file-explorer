@@ -23,13 +23,25 @@ Também pode pesquisar só por tipo ou por datas, sem escrever nada: escolher **
 PDF da pasta e das subpastas. **Limpar filtros** tira os filtros e mostra outra vez a pasta (ou a pesquisa
 pelo nome, se escreveu algum). Para sair da pesquisa, clique numa pasta ou em **Subir**.
 
+### Pesquisa dentro dos PDF
+
+A mesma caixa procura também **dentro do texto dos PDF**. Primeiro aparecem os ficheiros e pastas encontrados
+pelo nome; depois, os PDF que têm as palavras no texto, com um excerto por baixo do nome e as palavras
+realçadas. A barra inferior diz quantos foram encontrados pelo texto.
+
+- Todas as palavras têm de estar no texto, por qualquer ordem. Maiúsculas e acentos não contam, e o início de
+  uma palavra chega (`fatur` encontra "fatura" e "faturação").
+- PDF digitalizados (imagens de papel) não têm texto e só são encontrados pelo nome.
+- Não funciona na pesquisa em tempo real, nem com `*` ou `?`.
+- Um PDF novo ou alterado só é encontrado pelo texto depois de o índice o ler (normalmente menos de uma hora).
+
 ### Caracteres especiais
 
 | Escrever | Encontra |
 |---|---|
 | `relatorio` | qualquer ficheiro com "relatorio" no nome |
 | `*.pdf` | ficheiros que terminam em `.pdf` |
-| `relat*2026*` | nomes que começam por "relat" e têm "2026" depois |
+| `relat*2026*` | nomes que começam por "relat" e têm "2026" depois (só no nome) |
 
 ### Pesquisa rápida e pesquisa em tempo real
 

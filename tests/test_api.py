@@ -5,7 +5,7 @@ from http import HTTPStatus
 
 import pytest
 
-from app import config, index
+from app import config, fs, index
 
 
 def _lines(response):
@@ -182,3 +182,16 @@ def test_download_head_checks_without_body(client):
     assert response.status_code == HTTPStatus.OK
     assert not response.content
     assert client.head('/api/download', params={'path': 'nao_existe.pdf'}).status_code == HTTPStatus.NOT_FOUND
+
+
+def test_file_types_come_from_configuration(client, monkeypatch):
+    monkeypatch.setattr(config, 'FILE_TYPES', 'PDF=pdf; Desenhos = .DWG, dxf ,dwg;Vazio=;=txt')
+    assert client.get('/api/file-types').json() == [
+        {'label': 'PDF', 'extensions': ['pdf']},
+        {'label': 'Desenhos', 'extensions': ['dwg', 'dxf']},
+    ]
+
+
+def test_default_file_types_keep_the_menu():
+    labels = [t.label for t in fs.parse_file_types(config.FILE_TYPES)]
+    assert labels == ['PDF', 'Word', 'Excel', 'PowerPoint', 'Imagens', 'Email', 'Compactados', 'Texto']

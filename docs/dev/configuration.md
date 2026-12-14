@@ -29,6 +29,13 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | `3`, `30` | limite de falhas por conta; manter abaixo do bloqueio do AD (5 em 30 minutos) |
 | `INDEX_ENABLED` | `True` | indexação em segundo plano neste processo (desligada nos testes) |
 | `MAX_RESULTS` | `5000` | máximo de resultados por pesquisa (o parâmetro `limit` só pode baixar) |
+| `FILE_TYPES` | PDF, Word, Excel, PowerPoint, Imagens, Email, Compactados, Texto | opções do filtro **Tipo**, pela ordem do menu: `Nome=ext,ext;Nome=ext`. "Todos" e "Outro…" ficam sempre |
+| `CONTENT_TYPES` | `pdf` | extensões pesquisadas no texto, separadas por vírgulas; só contam as que têm extrator (por agora `pdf`). Vazio desliga |
+| `CONTENT_INDEX_PATH` | `var/content.db` | índice do conteúdo (na mesma pasta do `INDEX_PATH`) |
+| `CONTENT_MAX_MB` | `50` | ficheiros maiores não se leem |
+| `CONTENT_MAX_CHARS` | `500000` | texto guardado por ficheiro (o resto não é pesquisável) |
+| `CONTENT_TIMEOUT_SECONDS` | `60` | tempo máximo para ler um ficheiro |
+| `CONTENT_MAX_RESULTS` | `200` | máximo de resultados encontrados pelo conteúdo, por pesquisa (cada excerto relê o texto do ficheiro: 200 ≈ 0,5 s) |
 | `SEARCH_TIMEOUT_SECONDS` | `120` | tempo máximo de uma pesquisa direta |
 
 ## Montagem da partilha (`~/infra/config-docker-dev/python/.env` no host)

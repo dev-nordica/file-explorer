@@ -81,6 +81,7 @@ def anon_client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(config, 'TIMEZONE', TZ)
     monkeypatch.setattr(config, 'INDEX_PATH', tree.parent / 'var' / 'index.db')
     monkeypatch.setattr(config, 'INDEX_ENABLED', False)
+    monkeypatch.setattr(config, 'CONTENT_INDEX_PATH', tree.parent / 'var' / 'content.db')
     monkeypatch.setattr(config, 'BLOCKED_FOLDERS_FILE', tree.parent / 'blocked.json')
     monkeypatch.setattr(config, 'SECRET_KEY', 'chave-de-teste')
     monkeypatch.setattr(config, 'COOKIE_SECURE', False)  # o TestClient usa http://

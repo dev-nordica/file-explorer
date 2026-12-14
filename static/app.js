@@ -385,6 +385,8 @@ function finishSearch(end, aborted, preview = false) {
     return;
   }
   const parts = [plural(count, 'resultado', 'resultados')];
+  const byContent = view.entries.filter((e) => e.snippet).length;
+  if (byContent) parts.push(`${numberFmt.format(byContent)} pelo texto do ficheiro`);
   if (end.source === 'index') {
     parts.push(`índice ${formatAge((Date.now() - Date.parse(end.index_built_at)) / 60000)}`);
   } else {
@@ -547,6 +549,7 @@ function rowFor(entry, index) {
   label.textContent = entry.name;
   wrap.append(label);
   name.append(wrap);
+  if (entry.snippet) name.append(snippetFor(entry.snippet));
 
   const folder = document.createElement('td');
   folder.className = 'folder muted';
@@ -566,6 +569,23 @@ function rowFor(entry, index) {
 
   tr.append(name, folder, date, type, size);
   return tr;
+}
+
+/** Excerto do texto onde a pesquisa foi encontrada, com as palavras realçadas (marcadas pela API com \x02…\x03). */
+function snippetFor(text) {
+  const div = document.createElement('div');
+  div.className = 'snippet';
+  div.title = 'Encontrado no texto do ficheiro';
+  text.split('\x02').forEach((part, i) => {
+    const [found, rest] = i === 0 ? ['', part] : part.split('\x03');
+    if (found) {
+      const mark = document.createElement('mark');
+      mark.textContent = found;
+      div.append(mark);
+    }
+    if (rest) div.append(rest);
+  });
+  return div;
 }
 
 function renderRows(emptyMessage) {
@@ -859,6 +879,15 @@ async function revealInTree(path) {
 
 // --- estado do índice -------------------------------------------------------------------------
 
+function contentSummary(status) {
+  if (!status.content_types.length) return '';
+  const types = status.content_types.map((t) => t.toUpperCase()).join(', ');
+  let text = `\nPesquisa no texto (${types}): ${numberFmt.format(status.content_files)} ficheiros com texto`;
+  if (status.content_without_text) text += `, ${numberFmt.format(status.content_without_text)} sem texto (digitalizados)`;
+  if (status.content_unreadable) text += `, ${numberFmt.format(status.content_unreadable)} ilegíveis`;
+  return `${text}.`;
+}
+
 async function refreshIndexStatus() {
   try {
     const status = await getJson('/api/index/status');
@@ -867,13 +896,16 @@ async function refreshIndexStatus() {
     else if (status.running) text = 'A construir o índice… (a pesquisa usa o tempo real)';
     else text = 'Índice indisponível: a pesquisa usa o tempo real';
     if (status.available && status.running) text += ' · a atualizar…';
+    if (status.content_running && status.content_pending) {
+      text += ` · a ler texto: faltam ${numberFmt.format(status.content_pending)}`;
+    }
     el.indexStatus.textContent = text;
     el.indexStatus.classList.toggle('warning', Boolean(status.last_error));
     el.indexStatus.title = status.last_error
       ? `Última indexação falhou: ${status.last_error}`
       : status.available
         ? `${numberFmt.format(status.files)} ficheiros e ${numberFmt.format(status.folders)} pastas. `
-          + `Atualizado a cada ${status.interval_minutes} min.`
+          + `Atualizado a cada ${status.interval_minutes} min.${contentSummary(status)}`
         : '';
   } catch {
     el.indexStatus.textContent = '';
@@ -918,8 +950,20 @@ el.logout.addEventListener('click', async () => {
   }
 });
 
+/** Preenche o filtro "Tipo" com as opções configuradas (`FILE_TYPES`), entre "Todos" e "Outro…". */
+async function loadFileTypes() {
+  try {
+    const types = await getJson('/api/file-types');
+    const options = types.map((t) => new Option(t.label, t.extensions.join(',')));
+    el.type.querySelector('option[value="other"]').before(...options);
+  } catch {
+    // sem a lista: ficam "Todos" e "Outro…" (extensões escritas à mão)
+  }
+}
+
 async function start() {
   history.replaceState({ pos: histPos }, '', location.hash || '#');
+  await loadFileTypes();
   try {
     const root = await getJson(apiUrl('/api/tree', { path: '' }));
     rootUnc = root.unc;

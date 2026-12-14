@@ -21,8 +21,8 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
-from app import ad, auth, blocked, config, fs, index
-from app.schemas import Entry, FolderContent, IndexStatus, LoginRequest, UserInfo
+from app import ad, auth, blocked, config, content, fs, index
+from app.schemas import Entry, FileTypeOption, FolderContent, IndexStatus, LoginRequest, UserInfo
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / 'static'
 
@@ -35,8 +35,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Arranca o indexador em segundo plano (se `INDEX_ENABLED`) e pára-o no fim."""
-    indexer = None
+    """Arranca os indexadores em segundo plano (nomes e conteúdo, se `INDEX_ENABLED`) e pára-os no fim."""
+    indexer = content_indexer = None
     if config.INDEX_ENABLED:
         indexer = index.Indexer(
             config.ROOT_DIR,
@@ -45,10 +45,28 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             lambda: blocked.load(config.BLOCKED_FOLDERS_FILE),
         )
         indexer.start()
+        content_indexer = content.ContentIndexer(content_settings())
+        content_indexer.start()
     app.state.indexer = indexer
+    app.state.content_indexer = content_indexer
     yield
+    if content_indexer is not None:
+        content_indexer.stop()
     if indexer is not None:
         indexer.stop()
+
+
+def content_settings() -> content.ContentSettings:
+    """Configuração do índice de conteúdo (lida a cada uso, para os testes a poderem mudar)."""
+    return content.ContentSettings(
+        root=config.ROOT_DIR,
+        index_path=config.INDEX_PATH,
+        content_path=config.CONTENT_INDEX_PATH,
+        types=config.CONTENT_TYPES,
+        max_bytes=config.CONTENT_MAX_MB * 1024 * 1024,
+        max_chars=config.CONTENT_MAX_CHARS,
+        timeout=config.CONTENT_TIMEOUT_SECONDS,
+    )
 
 
 app = FastAPI(title='Explorer', version='0.1.0', lifespan=lifespan)
@@ -342,16 +360,29 @@ def _live_ndjson(
 def _index_ndjson(
     builder: fs.EntryBuilder, rel: str, criteria: fs.SearchCriteria, max_results: int, info: index.IndexInfo
 ) -> Iterator[str]:
-    """Pesquisa no índice em NDJSON, no mesmo formato da pesquisa direta."""
+    """Pesquisa no índice em NDJSON, no mesmo formato da pesquisa direta.
+
+    Primeiro os encontrados pelo nome; depois, se houver texto na pesquisa, os ficheiros que o têm no
+    conteúdo (até `CONTENT_MAX_RESULTS`), com o excerto em `snippet`.
+    """
     started = time.monotonic()
     entries, truncated = index.search_index(builder, config.INDEX_PATH, rel, criteria, max_results)
+    by_content = 0
+    if criteria.query.strip() and not truncated:
+        room = min(max_results - len(entries), config.CONTENT_MAX_RESULTS)
+        extra, truncated = content.search_content(
+            builder, content_settings(), rel, criteria, room, exclude=frozenset(e.path for e in entries)
+        )
+        entries += extra
+        by_content = len(extra)
     elapsed = round(time.monotonic() - started, 3)
     logger.info(
-        'Pesquisa no índice em %r q=%r ext=%s: %d resultados, %.3fs',
+        'Pesquisa no índice em %r q=%r ext=%s: %d resultados (%d pelo conteúdo), %.3fs',
         rel,
         criteria.query,
         sorted(criteria.extensions),
         len(entries),
+        by_content,
         elapsed,
     )
     for entry in entries:
@@ -438,6 +469,18 @@ def search(  # noqa: PLR0913, PLR0917
     return StreamingResponse(_live_ndjson(builder, path, criteria, max_results, reason), media_type=media_type)
 
 
+@app.get('/api/file-types')
+def file_types() -> list[FileTypeOption]:
+    """Opções do filtro "Tipo", pela ordem do menu (`FILE_TYPES`).
+
+    Returns:
+        Nome e extensões de cada opção.
+    """
+    return [
+        FileTypeOption(label=t.label, extensions=list(t.extensions)) for t in fs.parse_file_types(config.FILE_TYPES)
+    ]
+
+
 @app.get('/api/index/status')
 def index_status() -> IndexStatus:
     """Estado do índice: última indexação e se está a indexar agora.
@@ -447,6 +490,8 @@ def index_status() -> IndexStatus:
     """
     info = index.read_info(config.INDEX_PATH)
     indexer: index.Indexer | None = getattr(app.state, 'indexer', None)
+    content_indexer: content.ContentIndexer | None = getattr(app.state, 'content_indexer', None)
+    stats = content.content_stats(config.CONTENT_INDEX_PATH)
     return IndexStatus(
         available=info is not None,
         built_at=None if info is None else info.built_at.astimezone(config.TIMEZONE),
@@ -460,6 +505,12 @@ def index_status() -> IndexStatus:
         running=indexer is not None and indexer.running,
         next_run=None if indexer is None or indexer.next_run is None else indexer.next_run.astimezone(config.TIMEZONE),
         last_error=None if indexer is None else indexer.last_error,
+        content_types=list(content.supported_types(config.CONTENT_TYPES)),
+        content_files=stats.get('ok', 0),
+        content_without_text=stats.get('empty', 0),
+        content_unreadable=sum(stats.get(s, 0) for s in ('denied', 'error', 'too_big')),
+        content_pending=0 if content_indexer is None else content_indexer.progress.pending,
+        content_running=content_indexer is not None and content_indexer.running,
     )
 
 

@@ -6,6 +6,7 @@ dependencies = [
     "fastapi>=0.168.0",
     "minikerberos>=0.4.13",
     "msldap>=0.5.15",
+    "pypdfium2>=5.15.2",
     "python-decouple>=3.8",
     "uvicorn[standard]>=0.56.0",
 ]

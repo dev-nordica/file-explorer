@@ -330,6 +330,34 @@ def parse_extensions(values: list[str] | None) -> frozenset[str]:
 
 
 @dataclass(frozen=True)
+class FileType:
+    """Opção do filtro "Tipo": nome mostrado e extensões (sem ponto, em minúsculas)."""
+
+    label: str
+    extensions: tuple[str, ...]
+
+
+def parse_file_types(text: str) -> tuple[FileType, ...]:
+    """Lê `FILE_TYPES`: `Nome=ext,ext;Nome=ext;...`, pela ordem do menu.
+
+    Entradas sem nome ou sem extensões são ignoradas; extensões repetidas numa entrada contam uma vez.
+
+    Args:
+        text: Valor da variável.
+
+    Returns:
+        As opções do menu.
+    """
+    types = []
+    for raw in text.split(';'):
+        label, _, exts = raw.partition('=')
+        extensions = tuple(dict.fromkeys(e.strip().lstrip('.').casefold() for e in exts.split(',') if e.strip(' .')))
+        if label.strip() and extensions:
+            types.append(FileType(label.strip(), extensions))
+    return tuple(types)
+
+
+@dataclass(frozen=True)
 class SearchCriteria:
     """Critérios de pesquisa. Um critério vazio não filtra.
 

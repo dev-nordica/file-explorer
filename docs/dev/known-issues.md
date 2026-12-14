@@ -53,3 +53,16 @@
 - **Ocultos e o índice**: um ficheiro marcado como oculto depois da última indexação continua na pesquisa por
   índice até à seguinte (no máximo `REINDEX_MINUTES`); abri-lo ou descarregá-lo já dá "não encontrado". O
   contrário também: um ficheiro que deixe de ser oculto só aparece na pesquisa por índice depois de reindexar.
+- **PDF sem texto**: cerca de 58% dos PDF são digitalizações e só se encontram pelo nome. OCR fica para depois
+  (lento: horas na primeira passagem, e precisa de mais CPU).
+- **PDF sem permissão**: com a conta pessoal da montagem, os PDF de IDQA, IDRH e ISECRETARIADO dão
+  `PermissionError` e ficam com estado `denied`. Trocar a montagem para a conta de serviço; os ficheiros só voltam
+  a ser lidos quando mudarem, por isso depois da troca apagar `var/content.db` (refaz-se sozinho).
+- **Excertos custam tempo**: cada excerto relê o texto do ficheiro (~1 ms). Por isso há no máximo
+  `CONTENT_MAX_RESULTS` (200) resultados pelo texto; subir este valor torna a pesquisa mais lenta.
+- **Espaço do índice de conteúdo**: 206 MB com a conta pessoal (só 64% dos PDF legíveis). Com a conta de serviço
+  deve passar dos 300 MB.
+- **Pesquisa no conteúdo com atraso**: o texto de um PDF só fica pesquisável depois do índice de nomes o ver
+  (até 30 min) e de o indexador de conteúdo o ler.
+- **Extração num processo à parte (`spawn`)**: um script que chame `content.Extractor` tem de ter
+  `if __name__ == '__main__':`, senão cada processo filho volta a correr o script.

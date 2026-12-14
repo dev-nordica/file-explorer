@@ -10,6 +10,7 @@ empresa** por nome (ou parte do nome), tipo e data, e para os **descarregar**.
 | Linguagem | Python 3.14, gerido com [uv](https://docs.astral.sh/uv/) |
 | Web | FastAPI + Uvicorn |
 | Índice de pesquisa | SQLite com FTS5 (tokenizador `trigram`) |
+| Pesquisa no texto | PDF lidos com `pypdfium2`, índice SQLite FTS5 (`unicode61`) |
 | Interface | HTML, CSS e JavaScript, sem framework nem build (`static/`); identidade da empresa do utilizador (ICA ou Nordigal), tema claro e escuro |
 | Ficheiros | partilha Windows (SMB/CIFS), montada só de leitura em `/data` |
 | Lint / format | Ruff |
@@ -24,6 +25,7 @@ Browser (rede / VPN)
 Container nordica-python (servidor Linux NDGDKR)
    ├─ app/fs.py       lista pastas e pesquisa diretamente na partilha (lento: SMB)
    ├─ app/index.py    índice SQLite refeito a cada 30 min (≈15 s) → pesquisas em milissegundos
+   ├─ app/content.py  texto dos PDF (só os novos ou alterados) → pesquisa dentro dos ficheiros
    ├─ app/blocked.py  pastas proibidas (config/blocked.json), escondidas em todo o lado
    ├─ app/auth.py     login (utilizadores de teste ou AD) e sessão em cookie assinado
    └─ app/ad.py       login no Active Directory por Kerberos (sem LDAPS nos DCs)

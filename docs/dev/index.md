@@ -22,9 +22,10 @@ Guia técnico para quem mantém e evolui o Explorer.
 app/
 ├── config.py   # configuração (.env)
 ├── main.py     # FastAPI e rotas
-├── schemas.py  # modelos de resposta (Entry, FolderContent)
+├── schemas.py  # modelos de resposta (Entry, FolderContent, IndexStatus)
 ├── fs.py       # listar, pesquisa direta, validação de caminhos
 ├── index.py    # índice SQLite FTS5 e indexação periódica
+├── content.py  # texto dos PDF e pesquisa no conteúdo
 ├── blocked.py  # pastas proibidas (config/blocked.json)
 └── auth.py     # login: validação, sessão, limite de tentativas
 static/         # interface HTML/CSS/JS, sem build; brand/ (logótipos ICA), fonts/ (Roboto)

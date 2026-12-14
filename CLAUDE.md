@@ -77,8 +77,11 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
   **validação de caminhos**: todo o caminho recebido é resolvido e tem de ficar dentro de `ROOT_DIR`.
 - `app/index.py`: índice SQLite com FTS5 (trigram), indexação completa e depois periódica numa thread.
   Escreve numa tabela nova e troca-a no fim. Pela latência do SMB, a pesquisa usa o índice por defeito.
+- `app/content.py`: texto dos PDF em `var/content.db` (FTS5 `unicode61`), incremental, depois de cada índice de
+  nomes. Extração `pypdfium2` num processo filho (`spawn`, tempo máximo); scripts que o usem precisam de
+  `if __name__ == '__main__':`. `/api/search` junta pelo nome e, depois, pelo conteúdo (com `snippet`).
 - `app/main.py`: rotas `/api/tree`, `/api/list`, `/api/search` (NDJSON; índice por defeito, `live=true` para
-  a direta), `/api/download` (GET e HEAD), `/api/index/status`; `/` serve `static/index.html`. Login a seguir.
+  a direta), `/api/download` (GET e HEAD), `/api/index/status`, `/api/file-types` (filtro Tipo, `FILE_TYPES`); `/` serve `static/index.html`. Login a seguir.
 - Ocultos: `fs.is_hidden` lê o atributo do Windows (`user.cifs.dosattrib`); `read_folder`, `list_folder` e
   `resolve_path` aplicam-no, por isso tudo o que passa por eles já os exclui. Nos testes o atributo escreve-se
   com `os.setxattr` (ver `tests/test_hidden.py`). Mudar o que entra no índice obriga a subir `SCHEMA_VERSION`.
