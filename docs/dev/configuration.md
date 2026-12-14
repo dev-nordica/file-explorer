@@ -17,8 +17,16 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `SECRET_KEY` | vazio | assina o cookie de sessão; **obrigatória** (sem ela ninguém entra). Gerar com `uv run python -c "import secrets; print(secrets.token_urlsafe(48))"`. Mudá-la termina todas as sessões |
 | `SESSION_HOURS` | `8` | duração da sessão |
 | `COOKIE_SECURE` | `True` | cookie só por HTTPS; `False` no túnel de desenvolvimento (`http://localhost`) |
-| `AUTH_BACKEND` | `mock` | como validar as credenciais; por agora só `mock` |
+| `AUTH_BACKEND` | `mock` | como validar as credenciais: `mock` (utilizadores de teste) ou `kerberos` (contas do AD) |
 | `AUTH_MOCK_USERS` | vazio | utilizadores de teste do `mock`: `utilizador:empresa:palavra-passe`, separados por `;` (a palavra-passe pode ter `:` mas não `;`). A empresa (`ica` ou `nordigal`) escolhe a identidade visual. Entradas sem palavra-passe são ignoradas; sem nenhuma, ninguém entra. O `.env` de desenvolvimento tem `ica` e `nordigal` |
+| `KERBEROS_REALM` | `PSM.LOCAL` | domínio Kerberos (aceita-se também `PSM\nome`) |
+| `KERBEROS_DCS` | `ndgdc01.psm.local=10.250.30.10,ndgsagetstdb01.psm.local=10.250.30.30` | controladores de domínio, por ordem: `nome=ip` |
+| `KERBEROS_VERIFY_KDC` | `True` | prova que o KDC é verdadeiro (exige as três seguintes). `False` só para testar antes de existir a conta de serviço |
+| `KERBEROS_SERVICE_PRINCIPAL` | `HTTP/explorer.psm.local` | SPN registado na conta de serviço (`setspn -S`) |
+| `KERBEROS_SERVICE_USER`, `KERBEROS_SERVICE_PASSWORD` | vazio | conta de serviço do Explorer (nome da conta, sem domínio); **segredo** |
+| `KERBEROS_SERVICE_SALT` | vazio | só se o AD usar outro sal que não `PSM.LOCAL<conta>` |
+| `KERBEROS_TIMEOUT` | `10` | segundos por pedido a um controlador |
+| `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | `3`, `30` | limite de falhas por conta; manter abaixo do bloqueio do AD (5 em 30 minutos) |
 | `INDEX_ENABLED` | `True` | indexação em segundo plano neste processo (desligada nos testes) |
 | `MAX_RESULTS` | `5000` | máximo de resultados por pesquisa (o parâmetro `limit` só pode baixar) |
 | `SEARCH_TIMEOUT_SECONDS` | `120` | tempo máximo de uma pesquisa direta |

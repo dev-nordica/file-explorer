@@ -2,8 +2,8 @@
 
 A validação da palavra-passe fica atrás de um `Authenticator`, para se poder trocar sem mexer no resto:
 
-- `MockAuthenticator` (agora): utilizadores de teste definidos no `.env` (`AUTH_MOCK_USERS`), um por empresa.
-- Mais tarde: validar no login da API (`POST /api/v1/auth/login`), que devolve os dados do utilizador.
+- `MockAuthenticator`: utilizadores de teste definidos no `.env` (`AUTH_MOCK_USERS`), um por empresa.
+- `ad.KerberosAuthenticator`: contas do Active Directory, por Kerberos (`AUTH_BACKEND=kerberos`).
 
 Em qualquer caso, o browser só recebe um cookie de sessão do Explorer (`HttpOnly`, assinado com HMAC e com
 validade); nunca vê tokens de outros sistemas.
@@ -34,6 +34,24 @@ def normalize_company(value: object) -> str:
     """Devolve a empresa se for conhecida; senão a empresa por omissão."""
     company = str(value or '').strip().casefold()
     return company if company in COMPANIES else DEFAULT_COMPANY
+
+
+class PasswordExpiredError(Exception):
+    """Credenciais certas, mas a palavra-passe expirou (tem de ser mudada no Windows)."""
+
+
+class AuthUnavailableError(Exception):
+    """Não é possível validar credenciais agora (configuração em falta ou servidor de autenticação em baixo)."""
+
+
+def account_key(username: str) -> str:
+    """Identifica a conta, seja qual for a forma como se escreveu (`nome`, `PSM\\nome`, `nome@psm.local`)."""
+    value = username.strip()
+    if '\\' in value:
+        value = value.partition('\\')[2]
+    elif '@' in value:
+        value = value.rpartition('@')[0]
+    return value.strip().casefold()
 
 
 @dataclass(frozen=True)
@@ -180,9 +198,11 @@ def read_session(token: str | None, secret: str, now: float | None = None) -> Us
 
 
 class LoginLimiter:
-    """Bloqueia o login de um utilizador num endereço depois de várias falhas seguidas.
+    """Bloqueia o login de uma conta depois de várias falhas seguidas, venham de onde vierem.
 
-    Guarda as falhas em memória (perdem-se ao reiniciar; chega para travar tentativas em série).
+    Conta por conta (e não por endereço) para proteger a conta no AD: o AD bloqueia-a ao fim de 5 falhas em
+    30 minutos, por isso o Explorer para antes (3 falhas em 30 minutos, ver `config.py`). O endereço fica só
+    nos logs. Guarda as falhas em memória (perdem-se ao reiniciar).
 
     Args:
         max_failures: Falhas permitidas dentro da janela.
@@ -190,18 +210,18 @@ class LoginLimiter:
         clock: Relógio (para testes).
     """
 
-    def __init__(self, max_failures: int = 5, window: float = 900.0, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, max_failures: int = 3, window: float = 1800.0, clock: Callable[[], float] = time.monotonic):
         self.max_failures = max_failures
         self.window = window
         self.clock = clock
-        self._failures: dict[tuple[str, str], list[float]] = {}
+        self._failures: dict[str, list[float]] = {}
         self._lock = threading.Lock()
 
     @staticmethod
-    def _key(address: str, username: str) -> tuple[str, str]:
-        return address, username.strip().casefold()
+    def _key(address: str, username: str) -> str:  # noqa: ARG004 — o endereço não conta (ver a classe)
+        return account_key(username)
 
-    def _recent(self, key: tuple[str, str]) -> list[float]:
+    def _recent(self, key: str) -> list[float]:
         cutoff = self.clock() - self.window
         recent = [t for t in self._failures.get(key, []) if t > cutoff]
         if recent:

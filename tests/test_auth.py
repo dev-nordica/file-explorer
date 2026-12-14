@@ -5,7 +5,7 @@ from http import HTTPStatus
 
 import pytest
 
-from app import auth, config
+from app import ad, auth, config, main
 from tests.conftest import TEST_PASSWORD, TEST_USER, TEST_USER_NORDIGAL
 
 SECRET = 'segredo'
@@ -112,7 +112,8 @@ def test_limiter_blocks_after_failures_and_releases_after_window():
         assert limiter.retry_after('1.1.1.1', 'Teste') == 0
         limiter.failure('1.1.1.1', 'teste')
     assert limiter.retry_after('1.1.1.1', 'TESTE') > 0
-    assert limiter.retry_after('2.2.2.2', 'teste') == 0  # outro endereço
+    assert limiter.retry_after('2.2.2.2', 'teste') > 0  # conta por conta, de qualquer endereço
+    assert limiter.retry_after('1.1.1.1', 'PSM\\teste') > 0  # a mesma conta escrita de outra forma
     assert limiter.retry_after('1.1.1.1', 'outro') == 0  # outro utilizador
     clock.now = 61
     assert limiter.retry_after('1.1.1.1', 'teste') == 0
@@ -241,3 +242,46 @@ def test_login_background_is_public(anon_client):
     response = anon_client.get('/static/brand/login-fundo.jpg')
     assert response.status_code == HTTPStatus.OK
     assert response.headers['content-type'] == 'image/jpeg'
+
+
+@pytest.mark.parametrize('text', ['teste', ' Teste ', 'PSM\\teste', 'psm.local\\TESTE', 'teste@psm.local'])
+def test_account_key(text):
+    assert auth.account_key(text) == 'teste'
+
+
+def test_limiter_defaults_stay_below_ad_lockout():
+    """O AD bloqueia a conta ao fim de 5 falhas em 30 minutos: o Explorer tem de parar antes."""
+    assert config.LOGIN_MAX_FAILURES < 5  # noqa: PLR2004 — limite do AD
+    assert config.LOGIN_WINDOW_MINUTES >= 30  # noqa: PLR2004 — janela do AD
+
+
+class _Raising:
+    def __init__(self, error):
+        self.error = error
+
+    def authenticate(self, username, password):
+        raise self.error
+
+
+def test_login_with_expired_password(anon_client, monkeypatch):
+    monkeypatch.setattr(main, 'get_authenticator', lambda: _Raising(auth.PasswordExpiredError()))
+    for _ in range(config.LOGIN_MAX_FAILURES + 1):  # não conta como falha
+        response = anon_client.post('/api/auth/login', json={'username': 'jose', 'password': 'certa'})
+        assert response.status_code == HTTPStatus.FORBIDDEN
+    assert 'expirou' in response.json()['detail']
+
+
+def test_login_when_ad_is_unavailable(anon_client, monkeypatch):
+    monkeypatch.setattr(main, 'get_authenticator', lambda: _Raising(auth.AuthUnavailableError('em baixo')))
+    for _ in range(config.LOGIN_MAX_FAILURES + 1):  # não conta como falha
+        response = anon_client.post('/api/auth/login', json={'username': 'jose', 'password': 'qualquer'})
+        assert response.status_code == HTTPStatus.SERVICE_UNAVAILABLE
+    assert 'em baixo' not in response.json()['detail']  # o pormenor fica nos logs
+
+
+def test_kerberos_backend_is_selected(monkeypatch):
+    monkeypatch.setattr(config, 'AUTH_BACKEND', 'kerberos')
+    authenticator = main.get_authenticator()
+    assert isinstance(authenticator, ad.KerberosAuthenticator)
+    assert authenticator.settings.realm == config.KERBEROS_REALM
+    assert authenticator.settings.domain_controllers

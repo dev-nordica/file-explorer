@@ -25,8 +25,15 @@
   reconstrói. Uma recarga a meio de uma indexação interrompe-a (fica o índice anterior).
 - **Pastas proibidas iguais para todos**: até haver login, a lista é global. Quem tiver acesso à partilha
   pelo Windows continua a ver essas pastas lá; o bloqueio é só nesta aplicação.
-- **Login de teste**: por agora há só os utilizadores de teste (`AUTH_BACKEND=mock`, um por empresa),
-  partilhados por quem testa. Não publicar na rede assim: falta ligar ao login da API.
+- **Login no AD à espera da conta de serviço**: o código Kerberos está feito e testado (KDC real só com um
+  utilizador inexistente), mas falta a conta de serviço com o SPN `HTTP/explorer.psm.local`. Até lá fica
+  `AUTH_BACKEND=mock`. Com `KERBEROS_VERIFY_KDC=False` dá para testar contas reais, mas **sem proteção contra
+  um KDC falso**: nunca assim em produção.
+- **Sem LDAPS nos controladores**: por isso o login usa Kerberos. Se um dia a IT ativar o LDAPS, o Kerberos
+  continua válido; não é preciso mudar.
+- **Bloqueio de contas**: o Explorer para ao fim de 3 falhas em 30 minutos, mas o AD conta as falhas de todo o
+  lado. Quem já errou 2 vezes no Windows e erra 3 no Explorer fica com a conta do Windows bloqueada 30 minutos.
+- **Todas as contas ativas entram**: falta limitar a um grupo do AD (decisão adiada).
 - **Limite de tentativas em memória**: perde-se ao reiniciar e não é partilhado entre processos. Atrás de um
   proxy (fase 4), o endereço do cliente é o do proxy: arrancar o uvicorn com `--proxy-headers` e
   `--forwarded-allow-ips` para ver o endereço real; senão, as falhas de todos contam juntas.
@@ -40,9 +47,9 @@
   de cada pessoa não são aplicadas.
 - **Container partilhado**: alterar o compose do `nordica-python` interrompe a API.
 - **Aviso do pytest**: `StarletteDeprecationWarning` sobre o `httpx` no `TestClient`. Sem impacto por agora.
-- **Empresa no login da API**: o utilizador da API (`UserResponse`) não tem empresa. Na fase 3c é preciso
-  decidir de onde vem: um campo novo na API, o domínio do email (`@ica.pt`, `@nordigal.pt`) ou uma lista no
-  Explorer. Até lá, todos os utilizadores reais ficariam com a ICA.
+- **Empresa no AD**: vem do atributo `company`, preenchido à mão e nem sempre (115 contas ativas sem valor em
+  2026-12-14). Contas sem valor, ou de outras empresas (PAMARELLI, NORDICA), ficam com a ICA. O domínio do email
+  não serve (há contas da Nordigal com email `@ica.pt`).
 - **Ocultos e o índice**: um ficheiro marcado como oculto depois da última indexação continua na pesquisa por
   índice até à seguinte (no máximo `REINDEX_MINUTES`); abri-lo ou descarregá-lo já dá "não encontrado". O
   contrário também: um ficheiro que deixe de ser oculto só aparece na pesquisa por índice depois de reindexar.

@@ -23,6 +23,10 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-13 | Pastas proibidas num JSON (`global`), nomes em qualquer nível ou caminhos; inválido = 503 | pedido do utilizador; preparado para listas por perfil com o login; falhar fechado para não mostrar o que se quer esconder |
 | 2026-12-13 | Pesquisa enquanto se escreve (3 letras, 300 ms, 200 resultados); Enter para tudo | pedido do utilizador; o índice responde em ms, o custo é desenhar muitas linhas |
 | 2026-12-13 | Raiz passa a `\\ndgfs01\DATA$\PARTILHA` (`ROOT_DIR=/data/PARTILHA`) | pedido do utilizador |
+| 2026-12-14 | Login no Active Directory em vez do login da API | pedido do utilizador; contas e empresa já estão no AD |
+| 2026-12-14 | Kerberos (`minikerberos`/`msldap`, Python puro) em vez de LDAP simples | os DCs não têm LDAPS e o utilizador preferiu não mexer neles; a palavra-passe nunca passa na rede; sem alterar o compose |
+| 2026-12-14 | Empresa do atributo `company` do AD (Nordigal ou, no resto, ICA); entra qualquer conta ativa | escolha do utilizador; grupo de acesso fica para depois |
+| 2026-12-14 | Limite de login: 3 falhas por conta em 30 min | o AD bloqueia ao fim de 5 em 30 min |
 | 2026-12-13 | Página de login neutra com as duas marcas; um utilizador de teste por empresa (`AUTH_MOCK_USERS`) | pedido do utilizador: a empresa só se sabe depois de entrar; testar e demonstrar as duas ao mesmo tempo |
 | 2026-12-13 | Ficheiros e pastas ocultos do Windows nunca aparecem nem se descarregam (404, como as pastas proibidas) | pedido do utilizador; igual ao Explorador do Windows; o atributo lê-se pela montagem sem custo |
 | 2026-12-13 | Identidade visual conforme a empresa do utilizador (ICA ou Nordigal), guardada na sessão | o sistema serve as duas empresas; a API ainda não diz a empresa (fica para a 3c) |
@@ -43,7 +47,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | feita (2026-12-13) |
 | 3 | interface estilo Explorer | feita (2026-12-13) |
 | 3b | login com utilizador de teste (`mock`), sessão em cookie, limite de tentativas | feita (2026-12-13) |
-| 3c | validar as credenciais no login da API (`AUTH_BACKEND=api`) | por fazer |
+| 3c | login no Active Directory por Kerberos (`AUTH_BACKEND=kerberos`) | código feito (2026-12-14); falta a conta de serviço com SPN para ativar |
 | 3d | identidade visual por empresa (ICA e Nordigal: cores, fonte, logótipos) e tema claro/escuro | feita (2026-12-13) |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
 
@@ -110,3 +114,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   ao submeter volta a ocultar).
 - **2026-12-13**: filtros aplicados logo que mudam (também sem texto e ao limpar); marcar a pesquisa em
   tempo real faz logo a pesquisa. Sem botão "aplicar".
+- **2026-12-14**: login AD por Kerberos (fase 3c). `app/ad.py` com TGT, prova do KDC pelo SPN da conta de serviço
+  e LDAP cifrado (nome, `company`). Palavra-passe expirada 403, AD em baixo 503. Limite por conta (3 em 30 min).
+  Medido no AD: sem LDAPS em nenhum DC; bloqueio a 5 falhas/30 min. Prova no KDC real com utilizador
+  inexistente e passagem ao controlador seguinte. 261 testes. Falta a conta de serviço (IT) para ativar.

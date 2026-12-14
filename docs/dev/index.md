@@ -3,8 +3,8 @@
 Guia técnico para quem mantém e evolui o Explorer.
 
 !!! warning "Estado do projeto"
-    Fase 3 concluída: interface no browser e login (por agora com um utilizador de teste por empresa; depois, o
-    login da API).
+    Fase 3 concluída: interface no browser e login (utilizadores de teste; o login no Active Directory por Kerberos está feito e espera a
+    conta de serviço).
     A partilha
     `\\ndgfs01\DATA$` está montada em `/data` no `nordica-python` (só leitura). Ver o [Roadmap](roadmap.md).
 

@@ -30,3 +30,21 @@ COOKIE_SECURE: bool = config('COOKIE_SECURE', default=True, cast=bool)
 AUTH_BACKEND: str = config('AUTH_BACKEND', default='mock')
 # Utilizadores de teste (mock): utilizador:empresa:palavra-passe, separados por ;
 AUTH_MOCK_USERS: str = config('AUTH_MOCK_USERS', default='')
+
+# Login no Active Directory por Kerberos (AUTH_BACKEND=kerberos); ver app/ad.py
+KERBEROS_REALM: str = config('KERBEROS_REALM', default='PSM.LOCAL')
+# Controladores de domínio, por ordem: nome=ip (o nome dá o SPN ldap/<nome>; o container não resolve psm.local)
+KERBEROS_DCS: str = config(
+    'KERBEROS_DCS', default='ndgdc01.psm.local=10.250.30.10,ndgsagetstdb01.psm.local=10.250.30.30'
+)
+# Prova de que o KDC é verdadeiro: SPN registado na conta de serviço e as credenciais dessa conta
+KERBEROS_VERIFY_KDC: bool = config('KERBEROS_VERIFY_KDC', default=True, cast=bool)
+KERBEROS_SERVICE_PRINCIPAL: str = config('KERBEROS_SERVICE_PRINCIPAL', default='HTTP/explorer.psm.local')
+KERBEROS_SERVICE_USER: str = config('KERBEROS_SERVICE_USER', default='')
+KERBEROS_SERVICE_PASSWORD: str = config('KERBEROS_SERVICE_PASSWORD', default='')
+KERBEROS_SERVICE_SALT: str = config('KERBEROS_SERVICE_SALT', default='')  # só se o AD usar outro sal
+KERBEROS_TIMEOUT: int = config('KERBEROS_TIMEOUT', default=10, cast=int)
+
+# Limite de tentativas por conta: abaixo do bloqueio do AD (5 falhas em 30 min)
+LOGIN_MAX_FAILURES: int = config('LOGIN_MAX_FAILURES', default=3, cast=int)
+LOGIN_WINDOW_MINUTES: int = config('LOGIN_WINDOW_MINUTES', default=30, cast=int)

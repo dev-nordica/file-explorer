@@ -57,8 +57,12 @@ cada um. Podem estar os dois com sessão ao mesmo tempo, em browsers diferentes 
 tem também a `SECRET_KEY` e `COOKIE_SECURE=False` (necessário no túnel, que é `http://`). Ver
 [Configuração](configuration.md).
 
-Depois de 5 palavras-passe erradas seguidas, o login fica bloqueado 15 minutos para esse utilizador; reiniciar
-a aplicação limpa o bloqueio.
+Depois de 3 palavras-passe erradas, o login fica bloqueado 30 minutos para essa conta (de qualquer endereço);
+reiniciar a aplicação limpa o bloqueio.
+
+Para entrar com contas do AD (`AUTH_BACKEND=kerberos`), o `.env` precisa da conta de serviço
+(`KERBEROS_SERVICE_USER` e `KERBEROS_SERVICE_PASSWORD`, ver [Configuração](configuration.md)). Antes de ela
+existir, só para testar: `KERBEROS_VERIFY_KDC=False` (aparece um aviso no log a cada login).
 
 ## Git
 

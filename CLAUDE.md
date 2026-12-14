@@ -82,10 +82,14 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
 - Ocultos: `fs.is_hidden` lê o atributo do Windows (`user.cifs.dosattrib`); `read_folder`, `list_folder` e
   `resolve_path` aplicam-no, por isso tudo o que passa por eles já os exclui. Nos testes o atributo escreve-se
   com `os.setxattr` (ver `tests/test_hidden.py`). Mudar o que entra no índice obriga a subir `SCHEMA_VERSION`.
-- `app/auth.py`: login. `Authenticator` (hoje `MockAuthenticator` com `AUTH_MOCK_USERS`, um utilizador por empresa; depois o login
-  da API), sessão em
+- `app/auth.py`: login. `Authenticator` (`MockAuthenticator` com `AUTH_MOCK_USERS`, um utilizador por empresa, ou
+  `ad.KerberosAuthenticator` com `AUTH_BACKEND=kerberos`), sessão em
   cookie assinado com `SECRET_KEY`, `LoginLimiter`. O middleware `require_login` em `main.py` protege tudo
   exceto `PUBLIC_PATHS` e `/static/`. Nos testes, `client` já tem sessão; `anon_client` não.
+- `app/ad.py`: login AD por Kerberos (os DCs não têm LDAPS). TGT do utilizador, prova do KDC com o bilhete do
+  SPN da conta de serviço, nome e empresa (`company`) por LDAP cifrado pelo Kerberos. Nunca baixar o log das
+  bibliotecas (`minikerberos`, `msldap`, `asyauth`) para DEBUG. Testes em `tests/test_ad.py`, sem rede. Para
+  testar contra o AD sem credenciais, usar um utilizador inexistente (não conta para bloqueios).
 - `app/blocked.py`: pastas proibidas (`config/blocked.json`, fora do git). Entram pelo `EntryBuilder.blocked`:
   todo o caminho passa por `fs.resolve_path(..., blocked)`; listagem, pesquisa e índice saltam essas pastas.
   JSON inválido = 503 (falhar fechado).

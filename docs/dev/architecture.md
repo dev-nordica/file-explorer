@@ -11,7 +11,8 @@
 | `app/main.py` | aplicação FastAPI, rotas, ficheiros estáticos, arranque do indexador |
 | `app/fs.py` *(fase 1)* | listar pastas, pesquisa direta, validação de caminhos |
 | `app/index.py` *(fase 2)* | índice SQLite e consultas |
-| `app/auth.py` | login: `Authenticator` (por agora `MockAuthenticator`), sessão em cookie assinado, limite de tentativas |
+| `app/auth.py` | login: `Authenticator`, sessão em cookie assinado, limite de tentativas |
+| `app/ad.py` | login no Active Directory por Kerberos (`KerberosAuthenticator`) |
 | `app/blocked.py` | pastas proibidas: leitura do JSON (com cache por data/tamanho) e regras |
 | `static/` | interface estilo Windows Explorer com a identidade ICA: `index.html`, `app.css`, `app.js`, `theme.js`, `brand/` (logótipos por empresa), `fonts/` (Roboto e Barlow); sem framework nem build |
 
@@ -145,13 +146,46 @@ O teste `test_index_matches_live_search` garante que o índice devolve o mesmo q
   com `SECRET_KEY`. `HttpOnly` (o JavaScript não o lê), `SameSite=Lax` (não vai em pedidos de outros sites,
   o que protege o login/logout de CSRF), `Secure` se `COOKIE_SECURE`. Sem estado no servidor: reiniciar não
   termina sessões; mudar a `SECRET_KEY` termina todas.
-- **Credenciais**: `get_authenticator()` escolhe pelo `AUTH_BACKEND`. Hoje `MockAuthenticator`: os utilizadores
-  de teste de `AUTH_MOCK_USERS` (um por empresa, para testar e demonstrar), com comparação em tempo constante. Para usar o login da API basta outra classe com o mesmo
-  `authenticate(username, password) -> User | None`, que chame `POST /api/v1/auth/login` da API e devolva
-  o `username` e `full_name` da resposta. O browser continua a ter só o cookie do Explorer; os tokens da API
-  ficam no servidor (ou nem se guardam).
-- **Limite de tentativas** (`LoginLimiter`): 5 falhas em 15 minutos para o mesmo utilizador e endereço → 429
-  com `Retry-After`. Em memória.
+- **Credenciais**: `get_authenticator()` escolhe pelo `AUTH_BACKEND`, e todos têm o mesmo
+  `authenticate(username, password) -> User | None`:
+    - `mock`: os utilizadores de teste de `AUTH_MOCK_USERS` (um por empresa, para testar e demonstrar), com
+      comparação em tempo constante.
+    - `kerberos`: contas do Active Directory (ver a secção seguinte).
+- **Respostas do login**: certo → cookie; errado → 401 (conta como falha); palavra-passe expirada → 403
+  (`auth.PasswordExpiredError`); sem forma de validar, por configuração em falta ou AD em baixo → 503
+  (`auth.AuthUnavailableError`, o pormenor fica nos logs). 403 e 503 não contam como falha.
+- **Limite de tentativas** (`LoginLimiter`): `LOGIN_MAX_FAILURES` (3) falhas em `LOGIN_WINDOW_MINUTES` (30) para
+  a mesma **conta**, venham de onde vierem → 429 com `Retry-After`. Conta por conta e não por endereço, e abaixo
+  do bloqueio do AD (5 falhas em 30 minutos), para o Explorer nunca bloquear sozinho uma conta do Windows.
+  `auth.account_key` junta `nome`, `PSM\nome` e `nome@psm.local`. Em memória.
+
+## Login no Active Directory (Kerberos)
+
+Os controladores de domínio (`ndgdc01` e `ndgsagetstdb01`) **não têm LDAPS** (sem certificado; o AD não tem CA
+empresarial). Um bind LDAP simples mandaria a palavra-passe em claro, por isso o login usa **Kerberos**, em
+Python puro (`minikerberos` e `msldap`), sem pacotes de sistema nem alterações ao compose.
+
+1. **TGT do utilizador** pedido ao KDC (porta 88). A palavra-passe não passa na rede. O KDC recusa
+   palavras-passe erradas, contas inexistentes, desativadas ou bloqueadas (tudo 401, sem dizer qual) e avisa
+   quando a palavra-passe expirou (403).
+2. **Prova de que o KDC é verdadeiro** (`KERBEROS_VERIFY_KDC`): pede um bilhete para o SPN do Explorer
+   (`KERBEROS_SERVICE_PRINCIPAL`, registado na conta de serviço) e decifra-o com a chave dessa conta, derivada
+   de `KERBEROS_SERVICE_PASSWORD` (sal do AD: domínio em maiúsculas + nome da conta). Sem isto, quem
+   controlasse a rede podia responder como KDC a uma palavra-passe escolhida por si e entrar como qualquer
+   pessoa. `verify_service_ticket` confere também o utilizador e o domínio do bilhete.
+3. **Nome e empresa** por LDAP na porta 389, autenticado por Kerberos e cifrado por ele (o `msldap` pede
+   confidencialidade e integridade). Filtro com o nome escapado (`ldap_escape`). Empresa: atributo `company`
+   começado por "Nordigal" → `nordigal`; tudo o resto (ICA, PAMARELLI, NORDICA, vazio) → `ica`. Se o LDAP
+   falhar, entra com o nome de utilizador e a ICA.
+
+- **Nome de utilizador**: `nome`, `PSM\nome` ou `nome@psm.local` (`ad.parse_account`). Um email (`@ica.pt`)
+  não é aceite. Sem palavra-passe nem chega ao AD (um bind sem palavra-passe seria anónimo).
+- **Controladores** (`KERBEROS_DCS`, `nome=ip`): tentados por ordem; passa ao seguinte só se um não responder.
+  O nome dá o SPN `ldap/<nome>`; liga-se pelo IP porque o container não resolve `psm.local`.
+- **Quem entra**: qualquer conta ativa do domínio. Limitar a um grupo do AD fica para depois.
+- **Logs**: as bibliotecas ficam em `WARNING` (em `DEBUG` mostrariam pedidos); a palavra-passe vai só no
+  endereço de ligação do `msldap`, que nunca é registado.
+- **Testes** (`tests/test_ad.py`): KDC e LDAP simulados; a verificação do bilhete usa cifra real (AES e RC4).
 - **Interface**: o redirecionamento `/` → `/login` mantém o `#path=...`, e o login volta para lá. Um 401 a meio
   (sessão expirada) leva ao login pelo mesmo caminho (`apiFetch` em `app.js`).
 - O log regista logins, falhas, logouts e **cada download com o utilizador**.
@@ -221,7 +255,7 @@ como ocultos.
 A interface usa a identidade da empresa do utilizador: **ICA** (por omissão) ou **Nordigal**.
 
 - **De onde vem a empresa**: `User.company`, guardada na sessão (campo `c` do cookie; sessões antigas sem ele
-  ficam com a empresa por omissão). Com `AUTH_BACKEND=mock` vem de `AUTH_MOCK_USERS`. Valores desconhecidos
+  ficam com a empresa por omissão). Com `AUTH_BACKEND=mock` vem de `AUTH_MOCK_USERS`; com `kerberos`, do atributo `company` do AD. Valores desconhecidos
   passam a `ica` (`auth.normalize_company`). A lista está em `auth.COMPANIES`.
 - **Como chega à página**: `GET /` serve `index.html` com `<html data-company="...">` (função `_page` em
   `main.py`), por isso a página abre logo com as cores certas. A página de login ainda não sabe quem é o

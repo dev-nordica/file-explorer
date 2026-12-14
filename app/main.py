@@ -21,7 +21,7 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
-from app import auth, blocked, config, fs, index
+from app import ad, auth, blocked, config, fs, index
 from app.schemas import Entry, FolderContent, IndexStatus, LoginRequest, UserInfo
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / 'static'
@@ -98,13 +98,26 @@ async def revalidate_static(request: Request, call_next: Callable[[Request], Awa
 # Tudo o resto exige sessão. Uma rota nova fica protegida por defeito.
 PUBLIC_PATHS = frozenset({'/login', '/api/auth/login', '/api/health'})
 
-login_limiter = auth.LoginLimiter()
+login_limiter = auth.LoginLimiter(config.LOGIN_MAX_FAILURES, config.LOGIN_WINDOW_MINUTES * 60.0)
 
 
 def get_authenticator() -> auth.Authenticator:
     """Validador de credenciais escolhido em `AUTH_BACKEND`."""
     if config.AUTH_BACKEND == 'mock':
         return auth.MockAuthenticator(auth.parse_mock_users(config.AUTH_MOCK_USERS))
+    if config.AUTH_BACKEND == 'kerberos':
+        return ad.KerberosAuthenticator(
+            ad.KerberosSettings(
+                realm=config.KERBEROS_REALM,
+                domain_controllers=ad.parse_domain_controllers(config.KERBEROS_DCS),
+                service_principal=config.KERBEROS_SERVICE_PRINCIPAL,
+                service_user=config.KERBEROS_SERVICE_USER,
+                service_password=config.KERBEROS_SERVICE_PASSWORD,
+                service_salt=config.KERBEROS_SERVICE_SALT,
+                verify_kdc=config.KERBEROS_VERIFY_KDC,
+                timeout=config.KERBEROS_TIMEOUT,
+            )
+        )
     msg = f'AUTH_BACKEND desconhecido: {config.AUTH_BACKEND!r}'
     raise RuntimeError(msg)
 
@@ -162,7 +175,9 @@ def login_page(request: Request) -> Response:
 def login(credentials: LoginRequest, request: Request, response: Response) -> UserInfo:
     """Valida as credenciais e abre a sessão (cookie `HttpOnly` assinado).
 
-    Depois de 5 falhas em 15 minutos para o mesmo utilizador e endereço, responde 429 até passar a janela.
+    Depois de `LOGIN_MAX_FAILURES` falhas em `LOGIN_WINDOW_MINUTES` para a mesma conta (de qualquer endereço),
+    responde 429 até passar a janela. Palavra-passe expirada: 403. Sem forma de validar (AD em baixo ou
+    configuração em falta): 503. Nenhum destes dois conta como falha.
 
     Args:
         credentials: Utilizador e palavra-passe.
@@ -186,7 +201,21 @@ def login(credentials: LoginRequest, request: Request, response: Response) -> Us
             f'Demasiadas tentativas falhadas. Tente de novo dentro de {-(-wait // 60)} min.',
             headers={'Retry-After': str(wait)},
         )
-    user = get_authenticator().authenticate(credentials.username, credentials.password)
+    try:
+        user = get_authenticator().authenticate(credentials.username, credentials.password)
+    except auth.PasswordExpiredError:
+        logger.info('Login com palavra-passe expirada: %r de %s', credentials.username, address)
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            'A sua palavra-passe expirou. Mude-a no Windows (Ctrl+Alt+Del, "Alterar uma palavra-passe") '
+            'e tente de novo.',
+        ) from None
+    except auth.AuthUnavailableError as error:
+        logger.error('Login impossível (%s): %r de %s', error, credentials.username, address)
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            'Não foi possível validar o utilizador agora. Tente de novo dentro de alguns minutos.',
+        ) from None
     if user is None:
         login_limiter.failure(address, credentials.username)
         logger.warning('Login falhado: %r de %s', credentials.username, address)
