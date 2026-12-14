@@ -29,11 +29,12 @@ CONTENT_MAX_RESULTS: int = config('CONTENT_MAX_RESULTS', default=200, cast=int)
 MAX_RESULTS: int = config('MAX_RESULTS', default=5000, cast=int)
 
 # Opções do filtro "Tipo": Nome=ext,ext;Nome=ext;... (pela ordem do menu). Ver fs.parse_file_types.
-FILE_TYPES: str = config(
-    'FILE_TYPES',
-    default='PDF=pdf;Word=doc,docx,odt,rtf;Excel=xls,xlsx,xlsm,csv,ods;PowerPoint=ppt,pptx,odp;'
-    'Imagens=jpg,jpeg,png,gif,bmp,tif,tiff,heic;Email=msg,eml;Compactados=zip,rar,7z;Texto=txt',
+# Com um só tipo, o menu fica fixo nele e todas as pesquisas o usam.
+DEFAULT_FILE_TYPES = (
+    'PDF=pdf;Word=doc,docx,odt,rtf;Excel=xls,xlsx,xlsm,csv,ods;PowerPoint=ppt,pptx,odp;'
+    'Imagens=jpg,jpeg,png,gif,bmp,tif,tiff,heic;Email=msg,eml;Compactados=zip,rar,7z;Texto=txt'
 )
+FILE_TYPES: str = config('FILE_TYPES', default=DEFAULT_FILE_TYPES)
 SEARCH_TIMEOUT_SECONDS: int = config('SEARCH_TIMEOUT_SECONDS', default=120, cast=int)
 
 # Pastas proibidas (JSON). Sem ficheiro, ou vazio, nada é bloqueado. Ver app/blocked.py.

@@ -282,7 +282,7 @@ def update_content_index(
     progress = progress if progress is not None else Progress()
     counts = dict.fromkeys((*STATUSES, 'removed'), 0)
     types = supported_types(settings.types)
-    if not types or index.read_info(settings.index_path) is None:
+    if not types or index.current_info(settings.index_path, settings.root) is None:
         return counts
     with index._exclusive(settings.content_path), closing(_connect(settings.content_path)) as con:  # noqa: SLF001
         wanted = _candidates(settings.index_path, types)
@@ -368,7 +368,7 @@ def search_content(  # noqa: PLR0913, PLR0917
     match = fts_query(criteria.query)
     if not match or max_results <= 0 or not settings.content_path.is_file():
         return [], False
-    if index.read_info(settings.index_path) is None:
+    if index.current_info(settings.index_path, settings.root) is None:
         return [], False
     clauses, params = index._where(  # noqa: SLF001 — mesmos filtros (pasta, tipo, data) que a pesquisa por nome
         str(PurePosixPath(path)) if path else '', replace(criteria, query='')
@@ -466,7 +466,7 @@ class ContentIndexer:
 
     def _loop(self) -> None:
         while not self._stop.is_set():
-            info = index.read_info(self.settings.index_path)
+            info = index.current_info(self.settings.index_path, self.settings.root)
             if info is not None and info.built_at != self._done_for:
                 if self.run_once() is not None and not self._stop.is_set():
                     self._done_for = info.built_at

@@ -67,3 +67,5 @@
   (até 30 min) e de o indexador de conteúdo o ler.
 - **Extração num processo à parte (`spawn`)**: um script que chame `content.Extractor` tem de ter
   `if __name__ == '__main__':`, senão cada processo filho volta a correr o script.
+- **Mudar `ROOT_DIR` refaz os índices**: o de nomes leva segundos, mas o de conteúdo volta a ler todos os PDF da
+  nova raiz (~20 min para a `PARTILHA` inteira) e apaga os da raiz anterior. Voltar atrás custa o mesmo.

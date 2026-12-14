@@ -459,7 +459,7 @@ def search(  # noqa: PLR0913, PLR0917
     max_results = min(limit or config.MAX_RESULTS, config.MAX_RESULTS)
     media_type = 'application/x-ndjson'
     if not live:
-        info = index.read_info(config.INDEX_PATH)
+        info = index.current_info(config.INDEX_PATH, config.ROOT_DIR)
         if info is not None:
             rel = fs.to_relative(builder.root, folder)
             return StreamingResponse(_index_ndjson(builder, rel, criteria, max_results, info), media_type=media_type)
@@ -488,7 +488,7 @@ def index_status() -> IndexStatus:
     Returns:
         Estado do índice.
     """
-    info = index.read_info(config.INDEX_PATH)
+    info = index.current_info(config.INDEX_PATH, config.ROOT_DIR)
     indexer: index.Indexer | None = getattr(app.state, 'indexer', None)
     content_indexer: content.ContentIndexer | None = getattr(app.state, 'content_indexer', None)
     stats = content.content_stats(config.CONTENT_INDEX_PATH)

@@ -5,7 +5,7 @@
 | Zona | O que mostra |
 |---|---|
 | Barra superior | botões Anterior, Seguinte, Subir e Atualizar; caminho da pasta atual (clicar numa parte abre essa pasta); caixa de pesquisa |
-| Filtros | tipo de ficheiro, datas de modificação e **Pesquisa em tempo real** |
+| Filtros | tipo de ficheiro e datas de modificação |
 | Esquerda | árvore de pastas; um clique abre a pasta, a seta mostra as subpastas |
 | Direita | pastas e ficheiros: nome, data, tipo e tamanho (e a pasta de cada resultado, numa pesquisa); clicar num título de coluna ordena, outro clique inverte |
 | Barra inferior | número de itens, botões para o item selecionado e quando o índice foi atualizado |
@@ -14,7 +14,8 @@
 
 1. Escolher na árvore a pasta onde começar. A pesquisa inclui todas as subpastas.
 2. Escrever o nome ou parte do nome. Maiúsculas e acentos não contam.
-3. Se quiser, escolher o tipo e o intervalo de datas. Em **Tipo → Outro…** pode escrever extensões
+3. Se quiser, escolher o tipo e o intervalo de datas (se o menu Tipo mostrar só um tipo, a pesquisa procura
+   sempre esse). Em **Tipo → Outro…** pode escrever extensões
    (por exemplo `dwg, xml`). Não há botão "aplicar": cada filtro aplica-se assim que o muda.
 4. Os resultados aparecem enquanto escreve, a partir da 3.ª letra (os primeiros 200). Carregue em
    **Enter** ou em **Pesquisar** para ver todos.
@@ -32,7 +33,7 @@ realçadas. A barra inferior diz quantos foram encontrados pelo texto.
 - Todas as palavras têm de estar no texto, por qualquer ordem. Maiúsculas e acentos não contam, e o início de
   uma palavra chega (`fatur` encontra "fatura" e "faturação").
 - PDF digitalizados (imagens de papel) não têm texto e só são encontrados pelo nome.
-- Não funciona na pesquisa em tempo real, nem com `*` ou `?`.
+- Não funciona com `*` ou `?`.
 - Um PDF novo ou alterado só é encontrado pelo texto depois de o índice o ler (normalmente menos de uma hora).
 
 ### Caracteres especiais
@@ -43,18 +44,13 @@ realçadas. A barra inferior diz quantos foram encontrados pelo texto.
 | `*.pdf` | ficheiros que terminam em `.pdf` |
 | `relat*2026*` | nomes que começam por "relat" e têm "2026" depois (só no nome) |
 
-### Pesquisa rápida e pesquisa em tempo real
+### Atualização dos resultados
 
-- **Rápida** (por defeito): usa um índice atualizado a cada 30 minutos. Responde de imediato, mas pode
-  estar até 30 minutos atrasada: um ficheiro acabado de criar pode ainda não aparecer, e um ficheiro
-  apagado pode ainda aparecer (ao descarregá-lo, a ferramenta avisa que já não existe). O ecrã mostra
-  quando o índice foi atualizado pela última vez.
-- **Em tempo real**: percorre as pastas no momento. Vê sempre o estado atual, mas é mais lenta em
-  pastas grandes. Os resultados aparecem à medida que são encontrados e pode carregar em **Parar**.
-
-Marcar **Pesquisa em tempo real** repete logo a pesquisa atual dessa forma, e mudar um filtro também.
-Enquanto está marcada, escrever na caixa não pesquisa a cada letra: carregue em Enter, porque percorre as
-pastas no momento e demora mais.
+A pesquisa usa um índice atualizado a cada 30 minutos. Responde de imediato, mas pode estar até 30 minutos
+atrasada: um ficheiro acabado de criar pode ainda não aparecer, e um ficheiro apagado pode ainda aparecer (ao
+descarregá-lo, a ferramenta avisa que já não existe). A barra inferior mostra quando o índice foi atualizado.
+Enquanto não há índice (por exemplo, logo depois de instalar), a pesquisa percorre as pastas no momento: é mais
+lenta e a barra avisa.
 
 ### Pastas nos resultados
 

@@ -279,6 +279,17 @@ def read_info(index_path: Path) -> IndexInfo | None:
     )
 
 
+def current_info(index_path: Path, root: Path) -> IndexInfo | None:
+    """Como `read_info`, mas só se o índice for de `root`: um índice de outra raiz (ex.: `ROOT_DIR` mudou) não serve.
+
+    Os caminhos no índice são relativos à raiz em que foi feito; com outra raiz apontariam para outros ficheiros.
+    """
+    info = read_info(index_path)
+    if info is None or info.root != str(root.resolve()):
+        return None
+    return info
+
+
 def _fts_phrase(text: str) -> str:
     return '"' + text.replace('"', '""') + '"'
 
@@ -445,8 +456,8 @@ class Indexer:
             self.running = False
 
     def _seconds_until_due(self) -> float:
-        info = read_info(self.index_path)
-        if info is None or info.root != str(self.root.resolve()):
+        info = current_info(self.index_path, self.root)
+        if info is None:
             return 0.0
         try:
             if info.blocked != self.blocklist().signature:

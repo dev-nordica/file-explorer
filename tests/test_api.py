@@ -193,5 +193,14 @@ def test_file_types_come_from_configuration(client, monkeypatch):
 
 
 def test_default_file_types_keep_the_menu():
-    labels = [t.label for t in fs.parse_file_types(config.FILE_TYPES)]
+    labels = [t.label for t in fs.parse_file_types(config.DEFAULT_FILE_TYPES)]
     assert labels == ['PDF', 'Word', 'Excel', 'PowerPoint', 'Imagens', 'Email', 'Compactados', 'Texto']
+
+
+def test_index_of_another_root_is_not_used(client, tree):
+    """Com `ROOT_DIR` mudado, o índice antigo tem caminhos de outra raiz: a pesquisa vai às pastas no momento."""
+    index.build_index(tree / 'Comercial', config.INDEX_PATH)
+    lines = [json.loads(line) for line in client.get('/api/search', params={'q': 'a'}).text.splitlines()]
+    assert lines[-1]['source'] == 'live'
+    assert lines[-1]['reason'] == 'índice ainda não disponível'
+    assert client.get('/api/index/status').json()['available'] is False

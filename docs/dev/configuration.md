@@ -29,7 +29,7 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | `3`, `30` | limite de falhas por conta; manter abaixo do bloqueio do AD (5 em 30 minutos) |
 | `INDEX_ENABLED` | `True` | indexação em segundo plano neste processo (desligada nos testes) |
 | `MAX_RESULTS` | `5000` | máximo de resultados por pesquisa (o parâmetro `limit` só pode baixar) |
-| `FILE_TYPES` | PDF, Word, Excel, PowerPoint, Imagens, Email, Compactados, Texto | opções do filtro **Tipo**, pela ordem do menu: `Nome=ext,ext;Nome=ext`. "Todos" e "Outro…" ficam sempre |
+| `FILE_TYPES` | PDF, Word, Excel, PowerPoint, Imagens, Email, Compactados, Texto | opções do filtro **Tipo**, pela ordem do menu: `Nome=ext,ext;Nome=ext`. Com vários, há ainda "Todos" e "Outro…". Com **um só** (ex.: `PDF=pdf`), o menu fica fixo e todas as pesquisas usam esse tipo; abrir uma pasta continua a mostrar tudo |
 | `CONTENT_TYPES` | `pdf` | extensões pesquisadas no texto, separadas por vírgulas; só contam as que têm extrator (por agora `pdf`). Vazio desliga |
 | `CONTENT_INDEX_PATH` | `var/content.db` | índice do conteúdo (na mesma pasta do `INDEX_PATH`) |
 | `CONTENT_MAX_MB` | `50` | ficheiros maiores não se leem |

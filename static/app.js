@@ -137,6 +137,11 @@ function showBanner(message, isError = false) {
 
 const SEARCH_KEYS = ['q', 'ext', 'from', 'to'];
 
+// Com um só tipo em FILE_TYPES, as pesquisas usam sempre essas extensões (o menu Tipo fica fixo); vazio se houver vários.
+let fixedExt = '';
+// A pesquisa em tempo real está escondida (pouco usada); para a mostrar, tirar `hidden` da label em index.html.
+const liveEnabled = () => !el.live.closest('label').hidden;
+
 function stateFromHash() {
   const p = new URLSearchParams(location.hash.slice(1));
   return {
@@ -145,7 +150,7 @@ function stateFromHash() {
     ext: p.get('ext') ?? '',
     from: p.get('from') ?? '',
     to: p.get('to') ?? '',
-    live: p.get('live') === '1',
+    live: liveEnabled() && p.get('live') === '1',
   };
 }
 
@@ -225,7 +230,7 @@ function syncFilters(state) {
   el.from.value = state.from;
   el.to.value = state.to;
   el.live.checked = state.live;
-  const option = [...el.type.options].find((o) => o.value === state.ext);
+  const option = [...el.type.options].find((o) => o.value === (fixedExt ? '' : state.ext));
   el.type.value = option ? option.value : 'other';
   el.ext.hidden = el.type.value !== 'other';
   el.ext.value = option ? '' : state.ext;
@@ -327,6 +332,7 @@ async function runSearch(state, preview = false) {
 
   const params = { path: state.path };
   for (const key of SEARCH_KEYS) if (state[key]) params[key] = state[key];
+  if (fixedExt) params.ext = fixedExt;
   if (state.live) params.live = 'true';
   if (preview) params.limit = String(PREVIEW_LIMIT);
 
@@ -405,7 +411,7 @@ function finishSearch(end, aborted, preview = false) {
   }
   if (end.timed_out) notes.push('A pesquisa demorou demasiado e foi interrompida: pesquise numa pasta mais pequena.');
   showBanner(notes.join(' '));
-  if (!count) renderRows('Nenhum resultado. Experimente outro nome, menos filtros ou a pesquisa em tempo real.');
+  if (!count) renderRows('Nenhum resultado. Experimente outro nome ou menos filtros.');
   setStatus(view.info);
 }
 
@@ -950,10 +956,21 @@ el.logout.addEventListener('click', async () => {
   }
 });
 
-/** Preenche o filtro "Tipo" com as opções configuradas (`FILE_TYPES`), entre "Todos" e "Outro…". */
+/**
+ * Preenche o filtro "Tipo" com as opções configuradas (`FILE_TYPES`), entre "Todos" e "Outro…". Com um só tipo, o
+ * menu mostra só esse e fica fixo: as pesquisas usam sempre as suas extensões (`fixedExt`), mas abrir uma pasta
+ * continua a mostrar tudo.
+ */
 async function loadFileTypes() {
   try {
     const types = await getJson('/api/file-types');
+    if (types.length === 1) {
+      fixedExt = types[0].extensions.join(',');
+      el.type.replaceChildren(new Option(types[0].label, ''));
+      el.type.disabled = true;
+      el.type.title = 'A pesquisa procura só este tipo de ficheiro';
+      return;
+    }
     const options = types.map((t) => new Option(t.label, t.extensions.join(',')));
     el.type.querySelector('option[value="other"]').before(...options);
   } catch {

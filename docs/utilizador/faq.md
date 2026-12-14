@@ -1,7 +1,7 @@
 # Perguntas frequentes
 
 **Não encontro um ficheiro que sei que existe.**
-Se foi criado há menos de 30 minutos, o índice ainda pode não o ter. Use a pesquisa em tempo real, ou abra
+Se foi criado há menos de 30 minutos, o índice ainda pode não o ter. Abra
 a pasta onde ele está: a navegação pelas pastas mostra sempre o estado atual. Se mesmo assim não aparecer, a pasta pode não estar
 acessível à conta da ferramenta: fale com o IT.
 

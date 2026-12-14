@@ -139,6 +139,20 @@ O teste `test_index_matches_live_search` garante que o índice devolve o mesmo q
 | Tamanho do índice | 147 MB |
 | Pesquisas | 2–20 ms; 150–190 ms quando chegam às 5000 (ex. todos os PDF) |
 
+### Raiz e índice
+
+Os caminhos no índice são relativos à raiz em que foi feito. `index.current_info` só aceita um índice da
+`ROOT_DIR` atual: com outra raiz, a pesquisa usa o tempo real, o estado diz "indisponível", o `Indexer` refaz o
+índice e o `ContentIndexer` espera por ele. Depois, como os caminhos mudaram, o índice de conteúdo apaga os
+antigos e lê os PDF da nova raiz.
+
+### Interface: tipo fixo e tempo real escondido
+
+- Com um só tipo em `FILE_TYPES`, `app.js` mostra só esse no menu (desativado) e junta as suas extensões a todas
+  as pesquisas (`fixedExt`). Não entra no endereço nem conta como critério: abrir uma pasta mostra tudo.
+- A caixa **Pesquisa em tempo real** está escondida (`hidden` na `label`, em `index.html`); `live=1` no endereço
+  é ignorado. A API continua a aceitar `live=true`.
+
 ## Pesquisa no conteúdo (PDF)
 
 A mesma caixa pesquisa o nome **e** o texto dos ficheiros. No índice (não na pesquisa em tempo real), depois dos

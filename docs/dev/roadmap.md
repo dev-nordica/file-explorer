@@ -127,3 +127,6 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 - **2026-12-14**: conta de serviço `adsearch` no `.env` (palavra-passe válida, LDAP cifrado lido), mas sem SPN.
   Login com uma conta real com `KERBEROS_VERIFY_KDC=False` só no servidor de verificação: 200 em ~0,15 s, nome e
   empresa (Nordigal) lidos do AD. Falta o `setspn` para ligar a prova do KDC.
+- **2026-12-14**: com um só tipo em `FILE_TYPES`, o menu Tipo fica fixo e as pesquisas usam-no; a pesquisa em tempo
+  real ficou escondida. Corrigido: um índice feito para outra `ROOT_DIR` era usado na pesquisa (caminhos errados);
+  agora é ignorado até ser refeito (`index.current_info`). 288 testes.

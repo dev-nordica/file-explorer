@@ -2,6 +2,7 @@
 
 import os
 import time
+from dataclasses import replace
 from datetime import date
 from http import HTTPStatus
 from pathlib import Path
@@ -176,6 +177,14 @@ def test_update_without_name_index_does_nothing(tmp_path, extractor):
     )
     assert sum(content.update_content_index(settings, extractor).values()) == 0
     assert not settings.content_path.exists()
+
+
+def test_update_and_search_ignore_name_index_of_another_root(indexed, settings, extractor, docs):
+    other = replace(settings, root=docs / 'Comercial')
+    assert sum(content.update_content_index(other, extractor).values()) == 0
+    criteria = fs.SearchCriteria(query='vendas', tz=TZ)
+    assert content.search_content(_builder(other), other, '', criteria, 10) == ([], False)
+    assert content.content_stats(settings.content_path)['ok'] == 3  # noqa: PLR2004 — nada foi apagado
 
 
 def test_update_is_exclusive(settings, extractor):
