@@ -37,6 +37,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-13 | Reindexação a cada 30 min, sempre completa, num ficheiro novo trocado com `os.replace` | o Linux não recebe avisos de alterações numa partilha SMB; a indexação completa demora ~34 s |
 | 2026-12-13 | Git no container com a chave GitHub do servidor montada e `IdentityAgent none` | o agente do VS Code não respondia; a chave do servidor já tinha acesso (`nordica-dev`) |
 | 2026-12-16 | Permissões híbridas: a conta da montagem indexa e pesquisa tudo; o conteúdo só abre a quem o Windows deixa, com o bilhete `cifs` do próprio utilizador | pedido do utilizador; os nomes podem aparecer a todos; sem SPN novo; o bilhete vai cifrado num cookie para sobreviver a reinícios |
+| 2026-12-16 | Produção em `~/infra/nordica-lib` (fora do git), imagem construída do último commit (`deploy.sh`), Caddy com `tls internal` até chegar o certificado da CA interna | pedido do utilizador: pôr a funcionar o mais rápido possível; não mexe no compose do `nordica-python` |
 | 2026-12-12 | Documentação funcional (`utilizador/`) e técnica (`dev/`) separadas, com Zensical | o mesmo modelo do projeto `api` |
 
 ## Fases
@@ -53,7 +54,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 3e | pesquisa no texto dos PDF (mesma caixa, excertos) e filtro Tipo configurável (`FILE_TYPES`) | feita (2026-12-14) |
 | 3f | pré-visualização (miniaturas) e abrir no browser (PDF, imagens, texto) | feita (2026-12-16) |
 | 3g | permissões de cada utilizador ao abrir, pré-visualizar e nos resultados pelo texto (`app/access.py`) | feita (2026-12-16), falta testar com conta real |
-| 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
+| 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | em curso (2026-12-16): no ar em `https://10.250.30.23` com a CA do Caddy; faltam DNS, certificado da CA interna e firewall (ver [Produção](production.md)) |
 
 ### Fase 4: requisitos para acesso na rede e na VPN
 
@@ -61,7 +62,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 2. Firewall do NDGDKR: 443 só das sub-redes da empresa e da VPN. O Docker contorna o `ufw`: controlar pelo
    IP de ligação e/ou pela cadeia `DOCKER-USER`.
 3. IT: encaminhamento e firewall das sub-redes de utilizadores e da pool da VPN até `10.250.30.23:443`.
-4. DNS interno: um nome (ex. `explorer.psm.local`) para `10.250.30.23`, resolvível pela VPN.
+4. DNS interno: `nordica-lib.psm.local` para `10.250.30.23`, resolvível pela VPN.
 5. HTTPS com certificado da CA interna `PSM-NDGTOOLS-CA`.
 6. NDGDKR → ndgfs01 TCP 445 (já aberta) e conta de serviço com credenciais fora da imagem e do git.
 
@@ -157,3 +158,6 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   utilizador e guarda-se cifrado (AES-GCM) num cookie; abrir, pré-visualizar e descarregar confirmam por SMB
   (`aiosmb`) que o Windows o deixa ler (403 se não); os resultados pelo texto só aparecem a quem os pode ler. Testado
   com a `adsearch` contra o servidor real (permitido, recusado ao listar, inexistente). 353 testes.
+- **2026-12-16**: produção no ar (`app` + `caddy` em `~/infra/nordica-lib`). Container só de leitura, não-root, com
+  healthcheck; partilha num volume CIFS próprio; índices copiados do desenvolvimento. HTTPS pelo IP e pelo nome com a
+  CA do Caddy (`certs/caddy-root.crt`). Faltam DNS, certificado da CA interna e firewall.

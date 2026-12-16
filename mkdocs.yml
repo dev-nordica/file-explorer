@@ -81,6 +81,7 @@ nav:
       - Primeiros passos: dev/getting-started.md
       - Configuração: dev/configuration.md
       - Infraestrutura: dev/infrastructure.md
+      - Produção: dev/production.md
       - Arquitetura: dev/architecture.md
       - Documentação: dev/docs.md
       - Pontos de atenção: dev/known-issues.md
