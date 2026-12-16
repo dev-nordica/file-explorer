@@ -37,7 +37,7 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2026-12-13 | Reindexação a cada 30 min, sempre completa, num ficheiro novo trocado com `os.replace` | o Linux não recebe avisos de alterações numa partilha SMB; a indexação completa demora ~34 s |
 | 2026-12-13 | Git no container com a chave GitHub do servidor montada e `IdentityAgent none` | o agente do VS Code não respondia; a chave do servidor já tinha acesso (`nordica-dev`) |
 | 2026-12-16 | Permissões híbridas: a conta da montagem indexa e pesquisa tudo; o conteúdo só abre a quem o Windows deixa, com o bilhete `cifs` do próprio utilizador | pedido do utilizador; os nomes podem aparecer a todos; sem SPN novo; o bilhete vai cifrado num cookie para sobreviver a reinícios |
-| 2026-12-16 | Produção em `~/infra/nordica-lib` (fora do git), imagem construída do último commit (`deploy.sh`), Caddy com `tls internal` até chegar o certificado da CA interna | pedido do utilizador: pôr a funcionar o mais rápido possível; não mexe no compose do `nordica-python` |
+| 2026-12-16 | Produção em `~/infra/config-docker-prod/python/nordica-lib` (fora do git; pastas por tecnologia), rede `nordica-prod-net` e Caddy (`config-docker-prod/caddy`) partilhados por todos os projetos de produção, imagem construída do último commit (`deploy.sh`), Caddy com `tls internal` até chegar o certificado da CA interna | pedido do utilizador: pôr a funcionar o mais rápido possível; não mexe no compose do `nordica-python` |
 | 2026-12-12 | Documentação funcional (`utilizador/`) e técnica (`dev/`) separadas, com Zensical | o mesmo modelo do projeto `api` |
 
 ## Fases
@@ -158,6 +158,6 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   utilizador e guarda-se cifrado (AES-GCM) num cookie; abrir, pré-visualizar e descarregar confirmam por SMB
   (`aiosmb`) que o Windows o deixa ler (403 se não); os resultados pelo texto só aparecem a quem os pode ler. Testado
   com a `adsearch` contra o servidor real (permitido, recusado ao listar, inexistente). 353 testes.
-- **2026-12-16**: produção no ar (`app` + `caddy` em `~/infra/nordica-lib`). Container só de leitura, não-root, com
+- **2026-12-16**: produção no ar (`~/infra/config-docker-prod`: `python/nordica-lib/` e `caddy/`, rede `nordica-prod-net`; partilha montada com a `adsearch`). Container só de leitura, não-root, com
   healthcheck; partilha num volume CIFS próprio; índices copiados do desenvolvimento. HTTPS pelo IP e pelo nome com a
   CA do Caddy (`certs/caddy-root.crt`). Faltam DNS, certificado da CA interna e firewall.

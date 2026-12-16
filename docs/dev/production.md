@@ -4,31 +4,42 @@ A NORDICA-LIB de produção corre no NDGDKR (10.250.30.23), separada do ambiente
 (`nordica-python`), em dois containers:
 
 ```text
-Browser ──HTTPS 443──► nordica-lib-caddy (Caddy) ──► nordica-lib (uvicorn :8000) ──CIFS──► \\ndgfs01\DATA$
-         HTTP 80 ──► redireciona para HTTPS                │
-                                                           └─ volume nordica-lib-var (índices, miniaturas)
+Browser ──HTTPS 443──► nordica-caddy (Caddy) ──► nordica-lib (uvicorn :8000) ──CIFS──► \\ndgfs01\DATA$
+         HTTP 80 ──► redireciona para HTTPS             │
+                     (rede nordica-prod-net)            └─ volume nordica-lib-var (índices, miniaturas)
 ```
+
+O Caddy é partilhado por todos os projetos de produção, na rede `nordica-prod-net` (criada uma vez com
+`docker network create nordica-prod-net`). Só ele publica portas.
 
 Endereços: `https://nordica-lib.psm.local` (quando a IT criar o registo DNS) e `https://10.250.30.23`.
 
-## Ficheiros (`/home/dockeruser1/infra/nordica-lib`, fora do git)
+## Ficheiros (`/home/dockeruser1/infra/config-docker-prod`, fora do git)
+
+Por tecnologia e, dentro dela, uma pasta por projeto (`python/nordica-lib`; no futuro `postgres/`, `node/`);
+o Caddy fica em `caddy/`, ao lado. O `README.md` da pasta explica como juntar um projeto novo.
 
 | Ficheiro | Conteúdo |
 |---|---|
-| `docker-compose.yml` | serviços `app` e `caddy`, volumes e rede `nordica-lib-net` |
-| `Caddyfile` | HTTPS e proxy; `tls internal` até haver certificado da CA interna |
-| `app.env` | configuração e segredos da aplicação (`SECRET_KEY` própria, conta `adsearch`); `chmod 600` |
-| `.env` | só as variáveis `FS_*` da montagem da partilha (o compose usa-as no volume; a aplicação não as vê); `chmod 600` |
-| `config/` | `blocked.json` (pastas proibidas), opcional, montado só de leitura |
-| `certs/` | `caddy-root.crt` (CA do Caddy, para confiar nos browsers) e, mais tarde, o certificado da CA interna |
-| `deploy.sh` | constrói a imagem a partir do último commit e recria a aplicação |
+| `python/nordica-lib/docker-compose.yml` | serviço `app` (container `nordica-lib`) e os volumes |
+| `python/nordica-lib/app.env` | configuração e segredos **da aplicação** (`SECRET_KEY` própria, conta `adsearch`); `chmod 600` |
+| `python/nordica-lib/.env` | só as variáveis `FS_*`, lidas **pelo compose** para montar a partilha; a aplicação não as vê; `chmod 600` |
+| `python/nordica-lib/config/` | `blocked.json` (pastas proibidas), opcional, montado só de leitura |
+| `python/nordica-lib/deploy.sh` | constrói a imagem a partir do último commit e recria a aplicação |
+| `caddy/docker-compose.yml` | Caddy (container `nordica-caddy`), portas 80 e 443 |
+| `caddy/Caddyfile` | um bloco por projeto; `tls internal` até haver certificado da CA interna |
+| `caddy/certs/` | `caddy-root.crt` (CA do Caddy, para confiar nos browsers) e, mais tarde, o certificado da CA interna |
+
+Porquê dois ficheiros de ambiente: o compose lê o `.env` sozinho para os `${...}` do `docker-compose.yml` (a
+password da partilha vai para as opções do volume); o `app.env` entra no container. Assim a password da partilha
+nunca fica nas variáveis da aplicação.
 
 ## Atualizar a aplicação
 
 Depois do commit no projeto (no `nordica-python`):
 
 ```bash
-ssh servidor-linux ~/infra/nordica-lib/deploy.sh
+ssh servidor-linux ~/infra/config-docker-prod/python/nordica-lib/deploy.sh
 ```
 
 O `deploy.sh` faz `git archive HEAD` (só `Dockerfile`, `pyproject.toml`, `uv.lock`, `app/`, `static/`): o que não
@@ -37,10 +48,12 @@ tem commit não vai para a produção, e o `.env`, o `var/` e o `blocked.json` n
 ## Comandos
 
 ```bash
-cd ~/infra/nordica-lib
+cd ~/infra/config-docker-prod/python/nordica-lib
 docker compose ps                  # estado (a aplicação deve estar "healthy")
 docker compose logs -f app         # log da aplicação (logins, downloads, indexação)
-docker compose restart app         # depois de mudar o app.env: docker compose up -d app
+docker compose up -d app           # depois de mudar o app.env
+
+cd ~/infra/config-docker-prod/caddy
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # depois de mudar o Caddyfile
 ```
 
@@ -52,7 +65,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # depois 
   o endereço real (só o Caddy chega à aplicação).
 - Container com sistema de ficheiros só de leitura (`/tmp` em memória), sem capacidades, `no-new-privileges`,
   3 GB de memória e 1,5 CPU no máximo, log em rotação (5 × 20 MB).
-- A partilha tem um volume próprio (`nordica-lib-fileserver`), com a mesma conta do desenvolvimento por agora.
+- A partilha tem um volume próprio (`nordica-lib-fileserver`), montado com a conta `adsearch` (a mesma do
+  login). O `.env` anterior, com a conta pessoal, ficou em `.env.bak-conta-pessoal`.
 
 ## HTTPS
 
@@ -67,6 +81,8 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # depois 
 
 - Os índices (`index.db`, `content.db`) foram copiados do desenvolvimento para o volume `nordica-lib-var`, para
   não esperar pela leitura dos PDF. Depois disso a aplicação reindexa sozinha a cada `REINDEX_MINUTES`.
+- Reorganizada no mesmo dia para `config-docker-prod/` e a rede `nordica-prod-net`; a CA do Caddy foi copiada para
+  o volume novo (`nordica-caddy-data`), por isso o `caddy-root.crt` não mudou.
 - `UNC_PREFIX` no `app.env` entre plicas e com as barras duplicadas: o compose lê `\\` como uma barra.
 
 ## Por fazer
@@ -74,4 +90,3 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile   # depois 
 - DNS `nordica-lib.psm.local` → 10.250.30.23 (IT), também pela VPN.
 - Certificado da CA interna (IT).
 - Firewall: 80/443 só das redes da empresa e da VPN.
-- Conta de serviço própria para a montagem, em vez da conta pessoal; depois apagar `content.db` para reler os PDF.

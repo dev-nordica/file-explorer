@@ -14,7 +14,7 @@ Uso interno: acesso pela rede da empresa e pela VPN.
 Antes de mudar código, ler [`docs/dev/roadmap.md`](docs/dev/roadmap.md): é a memória entre sessões, com
 as decisões, o estado de cada fase e o registo de progresso. Fases: 0 preparação, 1 núcleo (`fs.py`),
 2 índice (`index.py`), 3 interface + login, 4 produção (container próprio + Caddy, em
-`~/infra/nordica-lib`; atualizar com `deploy.sh` depois do commit, ver [`docs/dev/production.md`](docs/dev/production.md)).
+`~/infra/config-docker-prod/python/nordica-lib`, rede `nordica-prod-net`; atualizar com `deploy.sh` depois do commit, ver [`docs/dev/production.md`](docs/dev/production.md)).
 
 ## Idioma
 
