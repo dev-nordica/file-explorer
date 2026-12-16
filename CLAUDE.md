@@ -101,6 +101,10 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
   cache e, se o AD a recusar, há uma pausa de 10 min para não a bloquear. Nunca baixar o log das
   bibliotecas (`minikerberos`, `msldap`, `asyauth`) para DEBUG. Testes em `tests/test_ad.py`, sem rede. Para
   testar contra o AD sem credenciais, usar um utilizador inexistente (não conta para bloqueios).
+- `app/access.py`: permissões de cada utilizador (modelo híbrido). Todos veem os nomes; abrir, pré-visualizar,
+  descarregar e resultados pelo texto confirmam por SMB (`aiosmb`), com o bilhete `cifs` do utilizador pedido no
+  login e guardado cifrado nos cookies `explorer_files*`, que o Windows o deixa ler. `FILE_ACCESS_CHECK` (desligado
+  nos testes; ver `tests/test_access.py`).
 - `app/blocked.py`: pastas proibidas (`config/blocked.json`, fora do git). Entram pelo `EntryBuilder.blocked`:
   todo o caminho passa por `fs.resolve_path(..., blocked)`; listagem, pesquisa e índice saltam essas pastas.
   JSON inválido = 503 (falhar fechado).

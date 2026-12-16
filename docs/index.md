@@ -1,7 +1,7 @@
 # NORDICA-LIB
 
 Explorador de ficheiros web, com o aspeto do Windows Explorer, para **encontrar ficheiros na partilha
-de rede da empresa** por nome (ou parte do nome), tipo e data, e para os **ver e descarregar**.
+de rede da empresa** por nome (ou parte do nome), tipo, data e texto dos PDF, e para os **pré-visualizar e abrir no browser**.
 
 A ferramenta é só de leitura: não altera, move nem apaga ficheiros. É de uso interno, acessível
 na rede da empresa e pela VPN.
@@ -12,7 +12,7 @@ na rede da empresa e pela VPN.
 
     ---
 
-    Como aceder, pesquisar, filtrar e descarregar ficheiros.
+    Como aceder, pesquisar, filtrar, pré-visualizar e abrir ficheiros.
 
     [Ver guia](utilizador/index.md)
 

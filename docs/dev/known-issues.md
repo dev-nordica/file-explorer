@@ -42,8 +42,11 @@
   as sessões, mudar a `SECRET_KEY`.
 - **Muitos resultados**: até `MAX_RESULTS` (5000) linhas na tabela; ordenar 5000 linhas demora uma fração
   de segundo. Não há paginação.
-- **Permissões únicas**: todos os utilizadores veem o que a conta de serviço lê. As permissões NTFS
-  de cada pessoa não são aplicadas.
+- **Permissões nos nomes**: todos veem os **nomes** do que a conta da montagem lê (decisão do utilizador). As
+  permissões de cada pessoa aplicam-se ao conteúdo: abrir, pré-visualizar, descarregar e resultados pelo texto.
+- **Abrir pede novo login ao fim de ~10 h**: o bilhete do servidor de ficheiros expira com o TGT do AD. Se a sessão
+  durar mais, abrir um ficheiro termina a sessão e pede login.
+- **Permissões mudadas no Windows**: demoram até 5 minutos a refletir-se (cache das respostas).
 - **Container partilhado**: alterar o compose do `nordica-python` interrompe a API.
 - **Aviso do pytest**: `StarletteDeprecationWarning` sobre o `httpx` no `TestClient`. Sem impacto por agora.
 - **Empresa no AD**: vem do atributo `company`, preenchido à mão e nem sempre (115 contas ativas sem valor em

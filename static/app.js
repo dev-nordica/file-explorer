@@ -685,7 +685,7 @@ async function checkFile(url, verb) {
   if (check.status === 404) {
     toast('O ficheiro já não existe: foi apagado, movido ou mudou de nome depois da última atualização do índice.', true);
   } else if (check.status === 403) {
-    toast('Sem permissão para ler este ficheiro.', true);
+    toast('Não tem permissão para abrir este ficheiro.', true);
   } else {
     toast(`Não foi possível ${verb} (erro ${check.status}).`, true);
   }
@@ -738,10 +738,15 @@ function previewPage(entry, page, token) {
   img.alt = page === 1 ? `Pré-visualização de ${entry.name}` : `Página ${page}`;
   img.hidden = true;
   img.onload = () => { if (token === previewToken) img.hidden = false; };
-  img.onerror = () => {
+  img.onerror = async () => {
     if (token !== previewToken) return;
     img.remove();
-    if (page === 1) previewNote(entry, 'Não foi possível mostrar a pré-visualização');
+    if (page !== 1) return;
+    // A imagem não diz porquê: pedir de novo para ler o estado (401 leva ao login pelo apiFetch).
+    const status = await apiFetch(img.src).then((r) => r.status, () => 0);
+    if (token !== previewToken) return;
+    previewNote(entry, status === 403 ? 'Não tem permissão para abrir este ficheiro'
+      : 'Não foi possível mostrar a pré-visualização');
   };
   img.src = apiUrl('/api/thumbnail', { path: entry.path, page });
   return img;

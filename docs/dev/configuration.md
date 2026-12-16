@@ -26,6 +26,8 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `KERBEROS_SERVICE_USER`, `KERBEROS_SERVICE_PASSWORD` | vazio | conta de serviço da NORDICA-LIB (nome da conta, sem domínio); **segredo** |
 | `KERBEROS_SERVICE_SALT` | vazio | só se o AD usar outro sal que não `PSM.LOCAL<conta>` |
 | `KERBEROS_TIMEOUT` | `10` | segundos por pedido a um controlador |
+| `FILE_ACCESS_CHECK` | `True` com `kerberos`, senão `False` | antes de abrir, pré-visualizar, descarregar ou mostrar um resultado pelo texto, confirma no servidor de ficheiros, com o bilhete do utilizador, se ele pode ler o ficheiro (ver "Permissões de cada utilizador") |
+| `FILE_SERVER` | `ndgfs01.psm.local=10.250.30.11` | servidor de ficheiros: `nome=ip`. O nome dá o bilhete `cifs/<nome>`; a ligação SMB vai pelo IP |
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | `3`, `30` | limite de falhas por conta; manter abaixo do bloqueio do AD (5 em 30 minutos) |
 | `INDEX_ENABLED` | `True` | indexação em segundo plano neste processo (desligada nos testes) |
 | `MAX_RESULTS` | `5000` | máximo de resultados por pesquisa (o parâmetro `limit` só pode baixar) |

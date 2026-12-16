@@ -71,6 +71,12 @@ KERBEROS_SERVICE_PASSWORD: str = config('KERBEROS_SERVICE_PASSWORD', default='')
 KERBEROS_SERVICE_SALT: str = config('KERBEROS_SERVICE_SALT', default='')  # só se o AD usar outro sal
 KERBEROS_TIMEOUT: int = config('KERBEROS_TIMEOUT', default=10, cast=int)
 
+# Permissões de cada utilizador nos ficheiros (ver app/access.py): antes de mostrar o conteúdo, confirma no servidor
+# de ficheiros, com o bilhete do utilizador, se ele o pode ler. Só com o login AD (AUTH_BACKEND=kerberos).
+FILE_ACCESS_CHECK: bool = config('FILE_ACCESS_CHECK', default=AUTH_BACKEND == 'kerberos', cast=bool)
+# Servidor de ficheiros: nome=ip (o nome dá o bilhete cifs/<nome>; liga-se pelo IP)
+FILE_SERVER: str = config('FILE_SERVER', default='ndgfs01.psm.local=10.250.30.11')
+
 # Limite de tentativas por conta: abaixo do bloqueio do AD (5 falhas em 30 min)
 LOGIN_MAX_FAILURES: int = config('LOGIN_MAX_FAILURES', default=3, cast=int)
 LOGIN_WINDOW_MINUTES: int = config('LOGIN_WINDOW_MINUTES', default=30, cast=int)

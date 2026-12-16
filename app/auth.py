@@ -17,7 +17,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 logger = logging.getLogger(__name__)
@@ -62,11 +62,14 @@ class User:
         username: Identificador de login.
         full_name: Nome para mostrar.
         company: Empresa (`COMPANIES`); define a identidade visual da interface.
+        file_ticket: No login AD, o bilhete do utilizador para o servidor de ficheiros (ccache), que vai cifrado
+            num cookie próprio (ver `access.py`); nunca entra no cookie de sessão.
     """
 
     username: str
     full_name: str = ''
     company: str = DEFAULT_COMPANY
+    file_ticket: bytes | None = field(default=None, repr=False, compare=False)
 
 
 class Authenticator(Protocol):

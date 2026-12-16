@@ -95,4 +95,6 @@ nav:
       - Pré-visualização: reference/preview.md
       - Pastas proibidas: reference/blocked.md
       - Login: reference/auth.md
+      - Login no AD: reference/ad.md
+      - Permissões nos ficheiros: reference/access.md
       - Modelos de resposta: reference/schemas.md

@@ -15,6 +15,7 @@
 | `app/preview.py` | miniaturas (processo filho e cache) e tipos que abrem no browser |
 | `app/auth.py` | login: `Authenticator`, sessão em cookie assinado, limite de tentativas |
 | `app/ad.py` | login no Active Directory por Kerberos (`KerberosAuthenticator`) |
+| `app/access.py` | permissões de cada utilizador nos ficheiros: bilhete `cifs` cifrado em cookie e verificação por SMB |
 | `app/blocked.py` | pastas proibidas: leitura do JSON (com cache por data/tamanho) e regras |
 | `static/` | interface estilo Windows Explorer com a identidade ICA: `index.html`, `app.css`, `app.js`, `theme.js`, `brand/` (logótipos por empresa), `fonts/` (Roboto e Barlow); sem framework nem build |
 
@@ -286,6 +287,29 @@ Python puro (`minikerberos` e `msldap`), sem pacotes de sistema nem alterações
 - **Interface**: o redirecionamento `/` → `/login` mantém o `#path=...`, e o login volta para lá. Um 401 a meio
   (sessão expirada) leva ao login pelo mesmo caminho (`apiFetch` em `app.js`).
 - O log regista logins, falhas, logouts e **cada download com o utilizador**.
+
+## Permissões de cada utilizador
+
+Modelo **híbrido**: a conta da montagem lê tudo, para o índice e a pesquisa, e todos veem os **nomes**. O
+**conteúdo** só aparece a quem o Windows deixa ler, confirmado com a identidade do próprio utilizador.
+
+| Momento | O que acontece |
+|---|---|
+| Login | com o TGT do utilizador pede-se um bilhete para `cifs/<FILE_SERVER>` (`ad.KerberosDirectory._file_ticket`), em formato ccache |
+| Resposta do login | o ccache vai cifrado com AES-GCM (chave derivada da `SECRET_KEY`; ligado ao utilizador e à validade) nos cookies `explorer_files0..3` (`HttpOnly`, um basta: ~1,9 KB) |
+| Abrir, pré-visualizar, descarregar | `require_file_access` liga-se ao servidor por SMB com esse bilhete (`aiosmb`) e abre o ficheiro só para leitura: `ACCESS_DENIED` = 403 |
+| Pesquisa | os resultados pelo **nome** não mudam; os encontrados pelo **texto** (e os excertos) só ficam se o utilizador os puder ler (`readable_by_user`, uma ligação SMB para todos) |
+| Logout | apaga os cookies do bilhete e as respostas guardadas |
+
+- As respostas ficam 5 minutos em memória por utilizador e ficheiro (`access.CACHE_SECONDS`).
+- **Falha fechada**: sem cookie do bilhete, bilhete expirado ou de outro utilizador = 401 e a sessão termina
+  ("entre de novo"); servidor sem resposta = 503 para abrir e resultados pelo texto omitidos na pesquisa. Uma
+  resposta inesperada do Windows conta como recusa.
+- A palavra-passe nunca é guardada. O bilhete só serve para o servidor de ficheiros e expira com o TGT
+  (normalmente 10 h); a sessão pode durar mais (`SESSION_HOURS`), e então pede-se novo login ao abrir.
+- O bilhete pede-se sem SPN novo: o `cifs/ndgfs01.psm.local` já existe (é o que o Windows usa).
+- Testado com a `adsearch` (2026-12-16): PDF da BIBLIOTECA permitido; pastas ICOMERCIAL, IDAF, IDIRGERAL, NCOMPRAS,
+  NDQA e NPRODUCAO recusadas (`ACCESS_DENIED`) ao listar.
 
 ## Pastas proibidas
 

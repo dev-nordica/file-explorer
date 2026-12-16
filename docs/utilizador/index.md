@@ -1,7 +1,7 @@
 # Guia do utilizador
 
 !!! info "Em construção"
-    A navegação, a pesquisa, o download e o login já funcionam. Falta o endereço definitivo.
+    A navegação, a pesquisa, a pré-visualização e o login já funcionam. Falta o endereço definitivo.
 
 ## Para que serve
 
@@ -12,8 +12,9 @@ abrir pasta a pasta. Pode procurar por:
 - **tipo de ficheiro** (por exemplo só `pdf` ou `xlsx`);
 - **data de modificação** (entre duas datas).
 
-Depois de encontrar um ficheiro, pode descarregá-lo, abrir a pasta onde está ou copiar o caminho
-completo para o abrir no Explorer do Windows.
+Também procura **dentro do texto dos PDF**. Depois de encontrar um ficheiro, pode pré-visualizá-lo (as
+primeiras páginas, ao passar o rato no olho) ou abri-lo no browser. Word, Excel e outros tipos que o browser
+não mostra são descarregados.
 
 ## Como aceder
 
@@ -38,7 +39,8 @@ completo para o abrir no Explorer do Windows.
 ## O que a ferramenta não faz
 
 - Não altera, move nem apaga ficheiros.
-- Não mostra o conteúdo dos ficheiros na página: descarrega-os.
+- Não abre ficheiros no Word, no Excel ou noutros programas: PDF, imagens e texto abrem no browser; os outros
+  tipos descarregam-se.
 - Todos os utilizadores veem as mesmas pastas, as que a conta de serviço da ferramenta consegue ler.
 
 ## Mais

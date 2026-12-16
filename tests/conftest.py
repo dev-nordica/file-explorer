@@ -86,6 +86,7 @@ def anon_client(tree: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(config, 'SECRET_KEY', 'chave-de-teste')
     monkeypatch.setattr(config, 'COOKIE_SECURE', False)  # o TestClient usa http://
     monkeypatch.setattr(config, 'AUTH_BACKEND', 'mock')
+    monkeypatch.setattr(config, 'FILE_ACCESS_CHECK', False)  # testes próprios em test_access.py
     monkeypatch.setattr(
         config, 'AUTH_MOCK_USERS', f'{TEST_USER}:ica:{TEST_PASSWORD};{TEST_USER_NORDIGAL}:nordigal:{TEST_PASSWORD}'
     )

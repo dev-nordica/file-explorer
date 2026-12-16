@@ -8,6 +8,28 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "aiosmb"
+version = "0.4.14"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "asn1crypto" },
+    { name = "asyauth" },
+    { name = "asysocks" },
+    { name = "colorama" },
+    { name = "cryptography" },
+    { name = "prompt-toolkit" },
+    { name = "six" },
+    { name = "tqdm" },
+    { name = "unicrypto" },
+    { name = "wcwidth" },
+    { name = "winacl" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/4e/a7/4a8e44d7536ed22c381525fea17df56d5826b18d15179c31a096aab38a7c/aiosmb-0.4.14.tar.gz", hash = "sha256:4a8eaefac5fb10e1088eb61e8df58aff3fe61fd6f11ce72efd8a6317555f02c3", size = 621104, upload-time = "2025-10-29T13:55:51.906Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/70/20/cf6e04f9615d73537a1129155870ba064af8e9005709e519ddd67301d05a/aiosmb-0.4.14-py3-none-any.whl", hash = "sha256:613e6ffc4f2c1d56e48e69943064946403a5c12d43198d9d556e4b04912c0f60", size = 717553, upload-time = "2025-10-29T13:55:49.143Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.7"
 source = { registry = "https://pypi.org/simple" }
@@ -233,6 +255,8 @@ name = "explorer"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "aiosmb" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "minikerberos" },
     { name = "msldap" },
@@ -252,6 +276,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiosmb", specifier = ">=0.4.14" },
+    { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", specifier = ">=0.168.0" },
     { name = "minikerberos", specifier = ">=0.4.13" },
     { name = "msldap", specifier = ">=0.5.15" },

@@ -18,6 +18,8 @@ Passos de um login (`KerberosAuthenticator`):
 3. **Dados da conta** por LDAP (porta 389) autenticado por Kerberos e cifrado por ele (*sealing*): nome e
    empresa (atributo `company`). Se o LDAP falhar, o login segue com o nome de utilizador e a empresa por
    omissão (as credenciais já foram validadas).
+4. **Bilhete para o servidor de ficheiros** (se `file_server`): `cifs/<servidor>`, pedido com o TGT do utilizador
+   e devolvido como ccache em `Account.file_ticket`, para `access.py` confirmar as permissões dele nos ficheiros.
 
 Os controladores são tentados por ordem; passa-se ao seguinte só quando um não responde.
 """
@@ -36,6 +38,7 @@ from typing import Any
 from urllib.parse import quote
 
 from minikerberos.aioclient import AIOKerberosClient
+from minikerberos.common.ccache import CCACHE
 from minikerberos.common.creds import KerberosCredential
 from minikerberos.common.spn import KerberosSPN
 from minikerberos.common.target import KerberosTarget
@@ -137,6 +140,7 @@ class KerberosSettings:
     service_salt: str = ''
     verify_kdc: bool = True
     timeout: int = 10
+    file_server: str = ''  # nome do servidor de ficheiros (ex.: ndgfs01.psm.local); vazio = sem bilhete cifs
 
     @property
     def netbios(self) -> str:
@@ -381,6 +385,14 @@ class Account:
     username: str
     full_name: str
     company: str
+    file_ticket: bytes | None = field(default=None, repr=False, compare=False)
+
+
+def ccache_bytes(tgs: dict, encpart: dict) -> bytes:
+    """Um bilhete de serviço (e a chave de sessão dele) num ccache, o formato que o `aiosmb` usa."""
+    cache = CCACHE()
+    cache.add_tgs(tgs, encpart)
+    return cache.to_bytes()
 
 
 def _first(value: object) -> str:
@@ -414,13 +426,29 @@ class KerberosDirectory:
         client = AIOKerberosClient(credential, KerberosTarget(dc.ip, timeout=settings.timeout))
         try:
             await self._verified_tgt(client, dc, username)
+            file_ticket = await self._file_ticket(client, username)
         except ServiceUnavailableError:
             raise auth.AuthUnavailableError('conta de serviço da NORDICA-LIB recusada pelo AD') from None
         except KerberosError as error:
             raise self._translate(error, username) from None
         except (OSError, TimeoutError) as error:
             raise DomainControllerUnreachableError(str(error)) from error
-        return await self._read_account(dc, username, password)
+        account = await self._read_account(dc, username, password)
+        return Account(account.username, account.full_name, account.company, file_ticket)
+
+    async def _file_ticket(self, client: AIOKerberosClient, username: str) -> bytes | None:
+        """Bilhete do utilizador para o servidor de ficheiros (`cifs/<file_server>`), em ccache; `None` sem servidor."""
+        settings = self.settings
+        if not settings.file_server:
+            return None
+        spn = KerberosSPN.from_spn(f'cifs/{settings.file_server}@{settings.realm.upper()}')
+        try:
+            tgs, encpart, _ = await client.get_TGS(spn)
+        except KerberosError as error:
+            name = getattr(error.errorcode, 'name', error.errorcode)
+            logger.error('O AD recusou o bilhete do servidor de ficheiros para %r: %s', username, name)
+            raise auth.AuthUnavailableError('bilhete do servidor de ficheiros recusado') from None
+        return ccache_bytes(tgs, encpart)
 
     async def _verified_tgt(self, client: AIOKerberosClient, dc: DomainController, username: str) -> None:
         """Pede o TGT e, se configurado, prova que o KDC é verdadeiro (U2U, ou SPN se houver)."""
@@ -531,7 +559,7 @@ class KerberosAuthenticator:
             found = self.run(self._login(account, password))
         except InvalidCredentialsError:
             return None
-        return auth.User(found.username, found.full_name, found.company)
+        return auth.User(found.username, found.full_name, found.company, found.file_ticket)
 
     async def _login(self, username: str, password: str) -> Account:
         last_error = None

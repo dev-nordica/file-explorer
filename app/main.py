@@ -22,7 +22,7 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
-from app import ad, auth, blocked, config, content, fs, index, preview
+from app import access, ad, auth, blocked, config, content, fs, index, preview
 from app.schemas import Entry, FileTypeOption, FolderContent, IndexStatus, LoginRequest, PreviewTypes, UserInfo
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / 'static'
@@ -159,10 +159,109 @@ def get_authenticator() -> auth.Authenticator:
                 service_salt=config.KERBEROS_SERVICE_SALT,
                 verify_kdc=config.KERBEROS_VERIFY_KDC,
                 timeout=config.KERBEROS_TIMEOUT,
+                file_server=_file_server_name(),
             )
         )
     msg = f'AUTH_BACKEND desconhecido: {config.AUTH_BACKEND!r}'
     raise RuntimeError(msg)
+
+
+def _file_server_name() -> str:
+    """Nome do servidor de ficheiros para o bilhete `cifs`, se a verificação de permissões estiver ligada."""
+    server = access.parse_file_server(config.FILE_SERVER) if config.FILE_ACCESS_CHECK else None
+    return server.name if server else ''
+
+
+_access_lock = threading.Lock()
+
+
+def get_access_checker(application: FastAPI) -> access.AccessChecker | None:
+    """O verificador de permissões da aplicação (criado no primeiro uso); `None` se a configuração estiver errada."""
+    with _access_lock:
+        if getattr(application.state, 'access_checker', None) is None:
+            server = access.parse_file_server(config.FILE_SERVER)
+            controllers = ad.parse_domain_controllers(config.KERBEROS_DCS)
+            if server is None or not controllers or not config.UNC_PREFIX:
+                logger.error('Verificação de permissões sem configuração (FILE_SERVER, KERBEROS_DCS ou UNC_PREFIX)')
+                return None
+            application.state.access_checker = access.AccessChecker(
+                server, config.KERBEROS_REALM, controllers[0].ip, config.KERBEROS_TIMEOUT
+            )
+        return application.state.access_checker
+
+
+def _file_ticket(request: Request) -> bytes | None:
+    """Bilhete do utilizador para o servidor de ficheiros, do cookie cifrado; `None` se faltar ou não servir."""
+    return access.open_ticket(access.join_cookie(request.cookies), request.state.user.username, config.SECRET_KEY)
+
+
+def _login_again(message: str = 'Para abrir ficheiros, entre de novo na aplicação.') -> HTTPException:
+    """401 que termina também a sessão: sem isto, o login via a sessão válida e voltava logo para trás."""
+    cookie = f'{auth.COOKIE_NAME}=""; Max-Age=0; Path=/; HttpOnly; SameSite=lax' + (
+        '; Secure' if config.COOKIE_SECURE else ''
+    )
+    return HTTPException(status.HTTP_401_UNAUTHORIZED, message, headers={'Set-Cookie': cookie})
+
+
+def require_file_access(request: Request, builder: fs.EntryBuilder, target: Path) -> None:
+    """Confirma no servidor de ficheiros, com o bilhete do utilizador, que ele pode ler `target` (ver `access.py`).
+
+    Raises:
+        HTTPException: 401 sem bilhete válido (entrar de novo), 403 sem permissão, 404 se já não existir, 503 se
+            não for possível confirmar.
+    """
+    if not config.FILE_ACCESS_CHECK:
+        return
+    user = request.state.user
+    ticket = _file_ticket(request)
+    if ticket is None:
+        raise _login_again()
+    checker = get_access_checker(request.app)
+    if checker is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'A verificação de permissões não está configurada.')
+    rel = fs.to_relative(builder.root, target)
+    try:
+        result = checker.check(ticket, user.username, fs.to_unc(builder.unc_prefix, rel))
+    except access.TicketRejectedError:
+        raise _login_again() from None
+    except access.AccessUnavailableError:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            'Não foi possível confirmar a permissão agora. Tente de novo dentro de alguns minutos.',
+        ) from None
+    if result is access.Access.DENIED:
+        logger.info('Sem permissão no servidor de ficheiros: %s em %s', user.username, rel)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, 'Não tem permissão para abrir este ficheiro.')
+    if result is access.Access.MISSING:
+        raise _not_found()
+
+
+def readable_by_user(request: Request) -> Callable[[list[Entry]], list[Entry]]:
+    """Filtro dos resultados encontrados pelo **texto**: só ficam os que o utilizador pode ler.
+
+    Um resultado pelo texto revela conteúdo (o excerto, e o próprio facto de o ficheiro ter as palavras), por
+    isso, sem permissão confirmada, não aparece. Sem bilhete ou sem resposta do servidor, não aparece nenhum.
+    """
+    if not config.FILE_ACCESS_CHECK:
+        return lambda entries: entries
+    username = request.state.user.username
+    ticket = _file_ticket(request)
+    checker = get_access_checker(request.app)
+
+    def keep(entries: list[Entry]) -> list[Entry]:
+        if not entries:
+            return entries
+        if ticket is None or checker is None:
+            logger.info('Resultados pelo texto omitidos para %s: sem bilhete ou sem verificação', username)
+            return []
+        try:
+            allowed = checker.check_many(ticket, username, [e.unc for e in entries])
+        except (access.TicketRejectedError, access.AccessUnavailableError) as error:
+            logger.warning('Resultados pelo texto omitidos para %s: %s', username, error)
+            return []
+        return [e for e in entries if allowed.get(e.unc) is access.Access.ALLOWED]
+
+    return keep
 
 
 def session_user(request: Request) -> auth.User | None:
@@ -273,8 +372,31 @@ def login(credentials: LoginRequest, request: Request, response: Response) -> Us
         secure=config.COOKIE_SECURE,
         samesite='lax',
     )
+    _set_file_ticket(response, user, max_age)
     logger.info('Login: %s de %s', user.username, address)
     return _user_info(user)
+
+
+def _set_file_ticket(response: Response, user: auth.User, max_age: int) -> None:
+    """Guarda o bilhete do servidor de ficheiros, cifrado, nos cookies próprios (e apaga restos de outro login)."""
+    names = access.cookie_names()
+    chunks = {}
+    if config.FILE_ACCESS_CHECK:
+        if user.file_ticket is None:
+            logger.warning(
+                'Login de %s sem bilhete do servidor de ficheiros: não vai conseguir abrir ficheiros', user.username
+            )
+        else:
+            sealed = access.seal_ticket(user.file_ticket, user.username, config.SECRET_KEY, max_age)
+            chunks = access.split_cookie(sealed)
+            logger.debug('Bilhete do servidor de ficheiros: %d carateres em %d cookie(s)', len(sealed), len(chunks))
+    for name in names:
+        if name in chunks:
+            response.set_cookie(
+                name, chunks[name], max_age=max_age, httponly=True, secure=config.COOKIE_SECURE, samesite='lax'
+            )
+        else:
+            response.delete_cookie(name, httponly=True, secure=config.COOKIE_SECURE, samesite='lax')
 
 
 @app.post('/api/auth/logout', status_code=status.HTTP_204_NO_CONTENT)
@@ -282,7 +404,10 @@ def logout(request: Request) -> Response:
     """Termina a sessão (apaga o cookie)."""
     logger.info('Logout: %s', request.state.user.username)
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
-    response.delete_cookie(auth.COOKIE_NAME, httponly=True, secure=config.COOKIE_SECURE, samesite='lax')
+    for name in (auth.COOKIE_NAME, *access.cookie_names()):
+        response.delete_cookie(name, httponly=True, secure=config.COOKIE_SECURE, samesite='lax')
+    if (checker := getattr(request.app.state, 'access_checker', None)) is not None:
+        checker.forget(request.state.user.username)
     return response
 
 
@@ -382,13 +507,19 @@ def _live_ndjson(
     yield _end(source='live', reason=reason, index_built_at=None, **asdict(stats))
 
 
-def _index_ndjson(
-    builder: fs.EntryBuilder, rel: str, criteria: fs.SearchCriteria, max_results: int, info: index.IndexInfo
+def _index_ndjson(  # noqa: PLR0913, PLR0917
+    builder: fs.EntryBuilder,
+    rel: str,
+    criteria: fs.SearchCriteria,
+    max_results: int,
+    info: index.IndexInfo,
+    readable: Callable[[list[Entry]], list[Entry]] = lambda entries: entries,
 ) -> Iterator[str]:
     """Pesquisa no índice em NDJSON, no mesmo formato da pesquisa direta.
 
     Primeiro os encontrados pelo nome; depois, se houver texto na pesquisa, os ficheiros que o têm no
-    conteúdo (até `CONTENT_MAX_RESULTS`), com o excerto em `snippet`.
+    conteúdo (até `CONTENT_MAX_RESULTS`), com o excerto em `snippet`; destes, só os que `readable` deixa (os que o
+    utilizador pode ler).
     """
     started = time.monotonic()
     entries, truncated = index.search_index(builder, config.INDEX_PATH, rel, criteria, max_results)
@@ -398,6 +529,7 @@ def _index_ndjson(
         extra, truncated = content.search_content(
             builder, content_settings(), rel, criteria, room, exclude=frozenset(e.path for e in entries)
         )
+        extra = readable(extra)
         entries += extra
         by_content = len(extra)
     elapsed = round(time.monotonic() - started, 3)
@@ -428,6 +560,7 @@ def _index_ndjson(
 @app.get('/api/search')
 def search(  # noqa: PLR0913, PLR0917
     builder: Builder,
+    request: Request,
     path: PathParam = '',
     q: Annotated[str, Query(description='Parte do nome, ou padrão com `*` e `?`.')] = '',
     ext: Annotated[
@@ -450,6 +583,7 @@ def search(  # noqa: PLR0913, PLR0917
 
     Args:
         builder: Construtor de entradas.
+        request: Pedido HTTP (o utilizador, para filtrar os resultados pelo texto pelas permissões dele).
         path: Pasta onde começar.
         q: Parte do nome ou padrão.
         ext: Extensões aceites.
@@ -487,7 +621,8 @@ def search(  # noqa: PLR0913, PLR0917
         info = index.current_info(config.INDEX_PATH, config.ROOT_DIR)
         if info is not None:
             rel = fs.to_relative(builder.root, folder)
-            return StreamingResponse(_index_ndjson(builder, rel, criteria, max_results, info), media_type=media_type)
+            stream = _index_ndjson(builder, rel, criteria, max_results, info, readable_by_user(request))
+            return StreamingResponse(stream, media_type=media_type)
         reason = 'índice ainda não disponível'
     else:
         reason = None
@@ -575,6 +710,7 @@ def download(builder: Builder, path: PathParam, request: Request) -> FileRespons
         O ficheiro, como anexo.
     """
     target = _readable_file(builder, path)
+    require_file_access(request, builder, target)
     if request.method == 'GET':
         logger.info('Download por %s: %s', request.state.user.username, fs.to_relative(builder.root, target))
     return FileResponse(target, filename=target.name, content_disposition_type='attachment')
@@ -606,6 +742,7 @@ def view(builder: Builder, path: PathParam, request: Request) -> FileResponse:
     if kind is None:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Este tipo de ficheiro não abre no browser.')
     media_type, sandbox = kind
+    require_file_access(request, builder, target)
     if request.method == 'GET':
         logger.info('Aberto por %s: %s', request.state.user.username, fs.to_relative(builder.root, target))
     headers = {'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache'}
@@ -619,6 +756,7 @@ def view(builder: Builder, path: PathParam, request: Request) -> FileResponse:
 @app.get('/api/thumbnail', responses={200: {'content': {'image/jpeg': {}}}})
 def thumbnail(
     builder: Builder,
+    request: Request,
     path: PathParam,
     thumbnailer: Annotated[preview.Thumbnailer, Depends(get_thumbnailer)],
     page: Annotated[int, Query(ge=1, le=preview.MAX_PAGES, description='Página do PDF, a contar de 1.')] = 1,
@@ -631,6 +769,7 @@ def thumbnail(
 
     Args:
         builder: Construtor de entradas.
+        request: Pedido HTTP (o utilizador, para confirmar a permissão).
         path: Caminho relativo do ficheiro.
         thumbnailer: Gerador de miniaturas.
         page: Página, a contar de 1 (até `preview.MAX_PAGES`).
@@ -642,6 +781,7 @@ def thumbnail(
     ext = _extension(target)
     if ext not in preview.THUMBNAIL_TYPES:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Este tipo de ficheiro não tem miniatura.')
+    require_file_access(request, builder, target)
     try:
         data = thumbnailer.thumbnail(target, ext, page)
     except preview.PageNotFoundError:

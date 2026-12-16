@@ -27,7 +27,7 @@ pelo nome, se escreveu algum). Para sair da pesquisa, clique numa pasta ou em **
 
 A mesma caixa procura também **dentro do texto dos PDF**. Primeiro aparecem os ficheiros e pastas encontrados
 pelo nome; depois, os PDF que têm as palavras no texto, com um excerto por baixo do nome e as palavras
-realçadas. A barra inferior diz quantos foram encontrados pelo texto.
+realçadas.
 
 - Todas as palavras têm de estar no texto, por qualquer ordem. Maiúsculas e acentos não contam, e o início de
   uma palavra chega (`fatur` encontra "fatura" e "faturação").
@@ -47,9 +47,8 @@ realçadas. A barra inferior diz quantos foram encontrados pelo texto.
 
 A pesquisa usa um índice atualizado a cada 30 minutos. Responde de imediato, mas pode estar até 30 minutos
 atrasada: um ficheiro acabado de criar pode ainda não aparecer, e um ficheiro apagado pode ainda aparecer (ao
-descarregá-lo, a ferramenta avisa que já não existe). A barra inferior mostra quando o índice foi atualizado.
-Enquanto não há índice (por exemplo, logo depois de instalar), a pesquisa percorre as pastas no momento: é mais
-lenta e a barra avisa.
+abri-lo, a ferramenta avisa que já não existe). Enquanto não há índice (por exemplo, logo depois de instalar), a
+pesquisa percorre as pastas no momento: é mais lenta.
 
 ### Pastas nos resultados
 

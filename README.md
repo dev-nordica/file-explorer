@@ -3,7 +3,7 @@
 Aplicação **NORDICA-LIB** (projeto `explorer`, repositório `file-explorer`).
 
 Explorador de ficheiros web, com o aspeto do Windows Explorer, para **encontrar ficheiros na partilha de rede da
-empresa** por nome (ou parte do nome), tipo e data, e para os **descarregar**.
+empresa** por nome (ou parte do nome), tipo, data e texto dos PDF, e para os **pré-visualizar e abrir no browser**.
 
 É só de leitura (não altera, move nem apaga ficheiros) e de uso interno: rede da empresa e VPN.
 
@@ -76,7 +76,7 @@ ssh -N -L 8002:localhost:8002 -L 8003:localhost:8003 servidor-linux
 
 ## Documentação
 
-- [Guia do utilizador](docs/utilizador/index.md): aceder, pesquisar, descarregar.
+- [Guia do utilizador](docs/utilizador/index.md): aceder, pesquisar, pré-visualizar e abrir.
 - [Primeiros passos](docs/dev/getting-started.md): acesso ao servidor, comandos, git.
 - [Infraestrutura](docs/dev/infrastructure.md): container, montagem da partilha, conta de serviço.
 - [Arquitetura](docs/dev/architecture.md): endpoints, pesquisa, índice, pastas proibidas, interface.
