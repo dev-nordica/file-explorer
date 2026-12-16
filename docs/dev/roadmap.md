@@ -130,3 +130,5 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 - **2026-12-14**: com um só tipo em `FILE_TYPES`, o menu Tipo fica fixo e as pesquisas usam-no; a pesquisa em tempo
   real ficou escondida. Corrigido: um índice feito para outra `ROOT_DIR` era usado na pesquisa (caminhos errados);
   agora é ignorado até ser refeito (`index.current_info`). 288 testes.
+- **2026-12-16**: repositório transferido de `nordica-dev/file-explorer` para `dev-nordica/file-explorer`; remote
+  do container atualizado. A chave do servidor continua a ser da conta `nordica-dev`, com escrita no novo dono.

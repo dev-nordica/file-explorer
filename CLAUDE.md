@@ -31,7 +31,7 @@ Servidor Linux NDGDKR (10.250.30.23, Docker, rede nordica-dev-net)
   `/var/lib/docker/volumes/nordica-python-projects/_data/explorer`, acesso com `sudo`). Nada é espelhado
   na máquina Windows. Os ficheiros são criados e editados por `docker exec` / `tar` através do SSH.
 - O container não tem `python` fora do uv: usar sempre `uv run`.
-- **Git corre no container.** Repositório `git@github.com:nordica-dev/file-explorer.git`, branch `main`.
+- **Git corre no container.** Repositório `git@github.com:dev-nordica/file-explorer.git`, branch `main`.
   O acesso ao GitHub usa a chave do servidor (`~/.ssh/github_ed25519`, conta `nordica-dev`), montada só de
   leitura com um `~/.ssh/config` que desliga o agente (`IdentityAgent none`): o agente reencaminhado pelo
   VS Code pode não responder e deixar `git push`/`fetch` parados.

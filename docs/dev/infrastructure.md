@@ -98,7 +98,8 @@ GitHub em `known_hosts_github`, e **não usa o agente** (`IdentityAgent none`).
     A 2026-12-13 esse agente não respondia e o `ssh` ficava à espera sem fim: `git push` e `git fetch`
     pareciam travados, sem mensagem de erro. Com `IdentityAgent none` o ssh nunca o consulta.
 
-Testar: `ex ssh -T git@github.com` deve responder `Hi nordica-dev!`.
+Testar: `ex ssh -T git@github.com` deve responder `Hi nordica-dev!` (a conta da chave; o repositório está na
+organização `dev-nordica`, onde esta conta tem escrita).
 
 ## Requisitos de rede
 

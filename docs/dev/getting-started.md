@@ -68,7 +68,8 @@ existir, só para testar: `KERBEROS_VERIFY_KDC=False` (aparece um aviso no log a
 
 O git corre **dentro do container** (terminal do VS Code ou `ex git ...`).
 
-- Repositório: `git@github.com:nordica-dev/file-explorer.git`, branch `main`.
+- Repositório: `git@github.com:dev-nordica/file-explorer.git`, branch `main` (até 2026-12-16 em `nordica-dev`;
+  o endereço antigo redireciona).
 - O acesso ao GitHub usa a chave do servidor `~/.ssh/github_ed25519` (conta `nordica-dev`), montada só de
   leitura no container com um `ssh config` próprio. Ver [Infraestrutura](infrastructure.md#acesso-ao-github).
 - A identidade (`user.name`, `user.email`) vem do VS Code, que copia o `~/.gitconfig` do Windows ao ligar.
