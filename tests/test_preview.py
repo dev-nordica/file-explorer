@@ -57,6 +57,31 @@ def thumbnailer(tmp_path: Path):
 # --- geração (sem processo filho) ----------------------------------------------------------
 
 
+def _two_page_pdf(path: Path) -> Path:
+    """PDF de duas páginas (a primeira ao alto, a segunda ao baixo), feito com o pypdfium2."""
+    import pypdfium2 as pdfium  # noqa: PLC0415
+
+    pdf = pdfium.PdfDocument.new()
+    pdf.new_page(612, 792)
+    pdf.new_page(792, 612)
+    pdf.save(str(path))
+    pdf.close()
+    return path
+
+
+def test_render_pdf_second_page(files):
+    path = _two_page_pdf(files / 'Docs' / 'duas.pdf')
+    width, height = _size(preview.render_pdf(str(path), 2))
+    assert width > height
+    with pytest.raises(preview.PageNotFoundError):
+        preview.render_pdf(str(path), 3)
+
+
+def test_render_image_has_only_one_page(files):
+    with pytest.raises(preview.PageNotFoundError):
+        preview.render(str(files / 'Docs' / 'foto.png'), 'png', 2)
+
+
 def test_render_pdf_first_page(files):
     width, height = _size(preview.render_pdf(str(files / 'Docs' / 'contrato.pdf')))
     assert max(width, height) == preview.THUMB_SIZE
@@ -64,7 +89,7 @@ def test_render_pdf_first_page(files):
 
 
 def test_render_image_keeps_aspect_and_flattens_transparency(files):
-    assert _size(preview.render_image(str(files / 'Docs' / 'foto.png'))) == (480, 320)
+    assert _size(preview.render_image(str(files / 'Docs' / 'foto.png'))) == (760, 507)
 
 
 def test_render_image_refuses_huge_images(tmp_path):
@@ -87,6 +112,18 @@ def test_thumbnail_is_cached_until_file_changes(files, thumbnailer, monkeypatch)
     later = time.time() + 60
     os.utime(target, (later, later))
     assert thumbnailer.thumbnail(target, 'jpg') == b'novo'
+
+
+def test_thumbnail_pages_are_cached_apart_and_missing_page_is_not_a_failure(files, thumbnailer):
+    target = files / 'Docs' / 'contrato.pdf'  # uma página só
+    first = thumbnailer.thumbnail(target, 'pdf', 1)
+    for _ in range(2):  # a página que falta nunca fica registada como falha do ficheiro
+        with pytest.raises(preview.PageNotFoundError):
+            thumbnailer.thumbnail(target, 'pdf', 2)
+    assert thumbnailer.thumbnail(target, 'pdf', 1) == first
+    assert not list((thumbnailer.settings.cache_dir).glob('*/*.err'))
+    with pytest.raises(preview.PageNotFoundError):
+        thumbnailer.thumbnail(target, 'pdf', preview.MAX_PAGES + 1)
 
 
 def test_thumbnail_failure_is_remembered(files, thumbnailer, monkeypatch):
@@ -154,6 +191,17 @@ def test_thumbnail_route(client, files, thumbnailer):
 )
 def test_thumbnail_route_errors(client, files, thumbnailer, path, expected):
     assert client.get('/api/thumbnail', params={'path': path}).status_code == expected
+
+
+def test_thumbnail_route_pages(client, files, thumbnailer):
+    _two_page_pdf(files / 'Docs' / 'duas.pdf')
+    response = client.get('/api/thumbnail', params={'path': 'Docs/duas.pdf', 'page': 2})
+    assert response.status_code == HTTPStatus.OK
+    assert response.content.startswith(JPEG)
+    one_page = client.get('/api/thumbnail', params={'path': 'Docs/contrato.pdf', 'page': 2})
+    assert one_page.status_code == HTTPStatus.NOT_FOUND
+    too_far = client.get('/api/thumbnail', params={'path': 'Docs/duas.pdf', 'page': preview.MAX_PAGES + 1})
+    assert too_far.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 def test_thumbnail_busy_is_503(client, files, thumbnailer, monkeypatch):

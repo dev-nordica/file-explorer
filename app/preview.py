@@ -1,6 +1,7 @@
 """Pré-visualização dos ficheiros: miniaturas e abertura no browser.
 
-- **Miniaturas** (`Thumbnailer`): a primeira página de um PDF ou a própria imagem, reduzida e em JPEG. Geradas
+- **Miniaturas** (`Thumbnailer`): as primeiras páginas de um PDF (`MAX_PAGES`) ou a própria imagem, reduzidas e em
+  JPEG. Geradas
   num processo filho (`spawn`, prioridade baixa, tempo máximo), como a extração de texto em `content.py`: um
   ficheiro que rebente ou encrave a biblioteca só mata esse processo. Ficam em cache em disco
   (`PREVIEW_CACHE_DIR`), com o tamanho e a data do ficheiro na chave: um ficheiro alterado gera outra. As falhas
@@ -23,8 +24,9 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-CACHE_VERSION = '1'  # mudar quando mudar o formato das miniaturas
-THUMB_SIZE = 480  # lado maior, em píxeis
+CACHE_VERSION = '2'  # mudar quando mudar o formato das miniaturas
+THUMB_SIZE = 760  # lado maior, em píxeis (A4 ao alto: ~540 de largura, legível no cartão)
+MAX_PAGES = 2  # páginas de um PDF com miniatura
 JPEG_QUALITY = 80
 PDF_RENDER_WIDTH = 2 * THUMB_SIZE  # desenha a página com o dobro e reduz: fica mais nítida
 MAX_IMAGE_PIXELS = 60_000_000  # imagens maiores são recusadas (proteção contra "bombas" de descompressão)
@@ -50,6 +52,10 @@ class PreviewError(Exception):
     """Não foi possível gerar a miniatura (ficheiro danificado, protegido, grande demais ou demorado)."""
 
 
+class PageNotFoundError(PreviewError):
+    """A página pedida não existe (o PDF tem menos páginas, ou é uma imagem)."""
+
+
 class PreviewBusyError(PreviewError):
     """O gerador de miniaturas está ocupado há demasiado tempo."""
 
@@ -72,15 +78,15 @@ def _to_jpeg(image) -> bytes:  # noqa: ANN001 — PIL.Image, importado só no pr
     return out.getvalue()
 
 
-def render_pdf(path: str) -> bytes:
-    """Miniatura da primeira página de um PDF."""
+def render_pdf(path: str, page_number: int = 1) -> bytes:
+    """Miniatura de uma página de um PDF (a contar de 1)."""
     import pypdfium2 as pdfium  # noqa: PLC0415
 
     pdf = pdfium.PdfDocument(path)
     try:
-        if len(pdf) == 0:
-            raise PreviewError('PDF sem páginas')
-        page = pdf[0]
+        if page_number > len(pdf):
+            raise PageNotFoundError(f'o PDF tem {len(pdf)} página(s)')
+        page = pdf[page_number - 1]
         try:
             width = page.get_width() or 1
             bitmap = page.render(scale=min(PDF_RENDER_WIDTH / width, 4))
@@ -103,13 +109,20 @@ def render_image(path: str) -> bytes:
         return _to_jpeg(ImageOps.exif_transpose(image))
 
 
-def render(path: str, ext: str) -> bytes:
-    """Gera a miniatura de um ficheiro, pela extensão."""
-    return render_pdf(path) if ext == 'pdf' else render_image(path)
+def render(path: str, ext: str, page: int = 1) -> bytes:
+    """Gera a miniatura de uma página de um ficheiro, pela extensão (uma imagem só tem a página 1)."""
+    if ext == 'pdf':
+        return render_pdf(path, page)
+    if page != 1:
+        raise PageNotFoundError('uma imagem só tem uma página')
+    return render_image(path)
 
 
 def _worker(conn: Connection) -> None:
-    """Ciclo do processo filho: recebe `(caminho, extensão)` e devolve `(True, jpeg)` ou `(False, erro)`."""
+    """Ciclo do processo filho: recebe `(caminho, extensão, página)` e devolve `(True, jpeg)` ou `(False, erro)`.
+
+    Uma página inexistente devolve `(None, mensagem)`, para não ficar registada como falha do ficheiro.
+    """
     with suppress(OSError):
         os.nice(10)
     while True:
@@ -121,6 +134,8 @@ def _worker(conn: Connection) -> None:
             return
         try:
             result = (True, render(*request))
+        except PageNotFoundError as exc:
+            result = (None, str(exc))
         except Exception as exc:  # noqa: BLE001 — qualquer falha de um ficheiro é só "sem miniatura"
             result = (False, f'{type(exc).__name__}: {exc}'[:200])
         conn.send(result)
@@ -131,9 +146,9 @@ def _worker(conn: Connection) -> None:
 # ---------------------------------------------------------------------------
 
 
-def cache_key(target: Path, size: int, mtime_ns: int) -> str:
-    """Chave da cache: muda quando o ficheiro muda (tamanho ou data)."""
-    raw = f'{CACHE_VERSION}\0{target}\0{size}\0{mtime_ns}'
+def cache_key(target: Path, size: int, mtime_ns: int, page: int = 1) -> str:
+    """Chave da cache: muda quando o ficheiro muda (tamanho ou data) e é uma por página."""
+    raw = f'{CACHE_VERSION}\0{target}\0{size}\0{mtime_ns}\0{page}'
     return hashlib.sha256(raw.encode('utf-8', 'surrogateescape')).hexdigest()
 
 
@@ -158,26 +173,31 @@ class Thumbnailer:
         self._conn: Connection | None = None
         self._written = 0
 
-    def thumbnail(self, target: Path, ext: str) -> bytes:
-        """Miniatura de um ficheiro (da cache, se existir).
+    def thumbnail(self, target: Path, ext: str, page: int = 1) -> bytes:
+        """Miniatura de uma página de um ficheiro (da cache, se existir).
 
         Raises:
+            PageNotFoundError: A página não existe (não fica registada como falha).
             PreviewError: Tipo sem miniatura, ficheiro grande demais ou falha ao gerar (também se falhou antes).
             PreviewBusyError: Outra miniatura demorou demais e esta não chegou a ser feita.
         """
         if ext not in THUMBNAIL_TYPES:
             raise PreviewError(f'tipo sem miniatura: {ext}')
+        if not 1 <= page <= MAX_PAGES:
+            raise PageNotFoundError(f'só há miniaturas das primeiras {MAX_PAGES} páginas')
         stat = target.stat()
         if stat.st_size > self.settings.max_bytes:
             raise PreviewError('ficheiro grande demais')
-        key = cache_key(target, stat.st_size, stat.st_mtime_ns)
+        key = cache_key(target, stat.st_size, stat.st_mtime_ns, page)
         folder = self.settings.cache_dir / key[:2]
         done, failed = folder / f'{key}.jpg', folder / f'{key}.err'
         with suppress(FileNotFoundError):
             return done.read_bytes()
         if failed.exists():
             raise PreviewError('falhou antes')
-        ok, data = self._render(str(target), ext)
+        ok, data = self._render(str(target), ext, page)
+        if ok is None:
+            raise PageNotFoundError(data)
         folder.mkdir(parents=True, exist_ok=True)
         if not ok:
             logger.info('Sem miniatura para %s: %s', target, data)
@@ -191,7 +211,7 @@ class Thumbnailer:
             self.prune()
         return data
 
-    def _render(self, path: str, ext: str) -> tuple[bool, bytes | str]:
+    def _render(self, path: str, ext: str, page: int = 1) -> tuple[bool | None, bytes | str]:
         # Uma de cada vez; quem espera mais do que o tempo máximo desiste (503) em vez de ficar pendurado.
         if not self._lock.acquire(timeout=self.settings.timeout):
             raise PreviewBusyError('gerador de miniaturas ocupado')
@@ -200,7 +220,7 @@ class Thumbnailer:
                 self._kill()
                 self._start()
             try:
-                self._conn.send((path, ext))
+                self._conn.send((path, ext, page))
                 if self._conn.poll(self.settings.timeout):
                     return self._conn.recv()
                 message = f'demorou mais de {self.settings.timeout:.0f} s'

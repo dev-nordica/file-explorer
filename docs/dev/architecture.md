@@ -31,7 +31,7 @@
 | `GET /api/download?path=` | feito | descarregar ficheiro (anexo, nome UTF-8) |
 | `HEAD /api/download?path=` | feito | só confirma que o ficheiro existe e pode ser lido (a interface usa-o antes do download) |
 | `GET`/`HEAD /api/view?path=` | feito | abre no browser (PDF, imagens, texto); outros tipos 415 |
-| `GET /api/thumbnail?path=` | feito | miniatura JPEG (PDF e imagens); 415 sem miniatura, 422 se falhar, 503 ocupado |
+| `GET /api/thumbnail?path=&page=` | feito | miniatura JPEG de uma página (1 ou 2 nos PDF; 1 nas imagens); 404 sem essa página, 415 sem miniatura, 422 se falhar, 503 ocupado |
 | `GET /api/preview-types` | feito | extensões que abrem no browser e que têm miniatura |
 | `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro; e do índice de conteúdo (`content_*`). A interface já não o mostra (sem rodapé); fica para diagnóstico |
 | `GET /api/file-types` | feito | opções do filtro Tipo (`FILE_TYPES`): `[{"label", "extensions"}]` |
@@ -189,18 +189,24 @@ outro tipo precisa de um extrator em `content.EXTRACTORS`.
 ## Pré-visualização e abrir no browser
 
 - **Coluna de ações** (no lugar da antiga coluna Pasta, também na pasta): botão Abrir (documento; seta de
-  download nos tipos que não abrem no browser; abrir pasta nas pastas) e botão Pré-visualização (olho).
-  Não há rodapé: nem contagens, nem estado do índice, nem Abrir pasta/Copiar caminho/Ctrl+C. A interface não
+  download nos tipos que não abrem no browser; abrir pasta nas pastas) e botão Pré-visualização (olho). Os dois
+  abrem o ficheiro ao clicar; o olho mostra também o cartão ao passar o rato.
+  Não há rodapé: nem contagens, nem estado do índice, nem Abrir pasta/Copiar caminho/Ctrl+C (copiar o caminho
+  deixou de existir; o caminho completo aparece ao passar o rato pela linha). A interface não
   tem botão Descarregar para os tipos que abrem no browser (descarrega-se pelo leitor do browser);
   `/api/download` fica para os outros tipos.
-- **Cartão "Visualizar"** (olho ou Espaço): miniatura, tipo, tamanho, data, caminho e os botões Abrir e Copiar
-  caminho. ← → passam ao ficheiro seguinte.
-- **Miniaturas** (`preview.Thumbnailer`): primeira página dos PDF (`pypdfium2`) e imagens (Pillow, incluindo
-  BMP e TIFF), reduzidas a 480 px e em JPEG (~25 KB). Geradas num processo filho `spawn`, uma de cada vez, com
+- **Cartão de pré-visualização**: só o documento, sem botões nem informações. Abre ao parar o rato no olho
+  (250 ms, para não abrir de passagem) e fica aberto enquanto o rato estiver no olho ou no cartão (200 ms para
+  passar de um ao outro). Mostra as duas primeiras páginas de um PDF (`MAX_PAGES`), com rolagem, ou a imagem;
+  a página 2 é pedida à parte e some se o PDF só tiver uma. Fica ao lado do olho (à direita se couber), dentro
+  da janela. Fecha ao rolar a tabela, ao mudar de lista e com Esc; Espaço abre-o para a linha selecionada.
+- **Miniaturas** (`preview.Thumbnailer`): primeiras páginas dos PDF (`pypdfium2`) e imagens (Pillow, incluindo
+  BMP e TIFF), reduzidas a 760 px no lado maior (legíveis no cartão) e em JPEG (~65 KB). Uma página inexistente
+  dá `PageNotFoundError` (404) e não fica registada como falha do ficheiro. Geradas num processo filho `spawn`, uma de cada vez, com
   `PREVIEW_TIMEOUT_SECONDS`; se encravar é morto e recriado. Quem espera mais do que esse tempo recebe 503.
   Imagens acima de 60 milhões de píxeis são recusadas antes de descodificar (só se lê o cabeçalho).
-- **Cache** em `PREVIEW_CACHE_DIR` (`var/thumbs/`, fora do git): chave = SHA-256 de caminho + tamanho + data, por
-  isso um ficheiro alterado gera outra miniatura. As falhas ficam num `.err` e não se repetem. Acima de
+- **Cache** em `PREVIEW_CACHE_DIR` (`var/thumbs/`, fora do git): chave = SHA-256 de caminho + tamanho + data +
+  página, por isso um ficheiro alterado gera outra miniatura. As falhas ficam num `.err` e não se repetem. Acima de
   `PREVIEW_MAX_CACHED` apagam-se as mais antigas (verificado a cada 100 novas).
 - **Abrir no browser** (`/api/view`, duplo clique, Enter ou Abrir): só os tipos de `preview.INLINE_TYPES` (PDF,
   PNG, JPEG, GIF, WebP, TXT, LOG). Os outros (Word, Excel, …) descarregam-se. SVG e HTML ficam de fora de
@@ -336,8 +342,6 @@ como ocultos.
 - **Download**: `HEAD` antes do `GET`, para avisar quando um resultado do índice já não existe (404) ou não
   pode ser lido (403), em vez de o browser descarregar uma página de erro.
 - **Datas**: mostradas tal como a API as envia (fuso `TIMEZONE`), sem conversão para o fuso do browser.
-- **Copiar caminho**: `navigator.clipboard` só funciona em HTTPS ou `localhost`; fora disso usa
-  `document.execCommand('copy')`.
 - **Atalhos**: ↑/↓, Home/End, Enter (abrir), Espaço (pré-visualização), Backspace ou Alt+↑ (subir), Alt+←/→, F5,
   Ctrl+F/F3 (pesquisa), Esc (parar).
 - **Pesquisa interrompida** (Parar ou Esc): o número de resultados aparece na faixa de aviso por cima da tabela.

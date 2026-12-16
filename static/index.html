@@ -77,23 +77,7 @@
 
   <div id="toast" class="toast" role="status" hidden></div>
 
-  <dialog id="preview" class="preview" aria-labelledby="preview-name">
-    <div class="preview-image">
-      <img id="preview-img" alt="" hidden>
-      <div id="preview-placeholder" class="preview-placeholder"></div>
-    </div>
-    <div class="preview-info">
-      <h2 id="preview-name"></h2>
-      <p id="preview-meta" class="muted"></p>
-      <p id="preview-unc" class="preview-unc"></p>
-      <div class="preview-actions">
-        <button type="button" id="preview-open" class="primary">Abrir</button>
-        <button type="button" id="preview-copy">Copiar caminho</button>
-        <button type="button" id="preview-close" title="Fechar (Esc)">Fechar</button>
-      </div>
-      <p class="preview-hint muted">← → ficheiro anterior e seguinte · Enter abre · Esc fecha</p>
-    </div>
-  </dialog>
+  <div id="preview" class="preview" role="tooltip" hidden></div>
   <script type="module" src="/static/app.js"></script>
 </body>
 </html>

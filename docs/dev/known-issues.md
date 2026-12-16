@@ -40,8 +40,6 @@
   `--forwarded-allow-ips` para ver o endereço real; senão, as falhas de todos contam juntas.
 - **Sessão não se revoga individualmente**: o cookie é válido até expirar (`SESSION_HOURS`). Para cortar todas
   as sessões, mudar a `SECRET_KEY`.
-- **Copiar caminho sem HTTPS**: fora de `localhost`, o browser só deixa copiar pelo método antigo
-  (`execCommand`), que alguns browsers podem vir a bloquear. Em produção há HTTPS (fase 4).
 - **Muitos resultados**: até `MAX_RESULTS` (5000) linhas na tabela; ordenar 5000 linhas demora uma fração
   de segundo. Não há paginação.
 - **Permissões únicas**: todos os utilizadores veem o que a conta de serviço lê. As permissões NTFS

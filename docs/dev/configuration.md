@@ -40,7 +40,7 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `PREVIEW_CACHE_DIR` | `var/thumbs` | pasta das miniaturas (ao lado de `INDEX_PATH`; num volume gravável em produção) |
 | `PREVIEW_MAX_MB` | `50` | ficheiros maiores ficam sem miniatura (abrem-se e descarregam-se na mesma) |
 | `PREVIEW_TIMEOUT_SECONDS` | `20` | tempo máximo para gerar uma miniatura |
-| `PREVIEW_MAX_CACHED` | `20000` | miniaturas guardadas (~25 KB cada); acima disto apagam-se as mais antigas |
+| `PREVIEW_MAX_CACHED` | `20000` | miniaturas guardadas (uma por página, ~65 KB cada); acima disto apagam-se as mais antigas |
 
 ## Montagem da partilha (`~/infra/config-docker-dev/python/.env` no host)
 

@@ -12,9 +12,7 @@ const el = {
   tree: $('tree'), banner: $('banner'), table: $('list'), tbody: document.querySelector('#list tbody'),
   empty: $('empty'), toast: $('toast'),
   userName: $('user-name'), logout: $('btn-logout'), theme: $('btn-theme'),
-  dialog: $('preview'), pvImg: $('preview-img'), pvPlaceholder: $('preview-placeholder'), pvName: $('preview-name'),
-  pvMeta: $('preview-meta'), pvUnc: $('preview-unc'), pvOpen: $('preview-open'),
-  pvCopy: $('preview-copy'), pvClose: $('preview-close'),
+  preview: $('preview'),
 };
 
 // --- tipos e ícones -------------------------------------------------------------
@@ -553,7 +551,7 @@ function rowFor(entry, index) {
   const viewable = canView(entry);
   const openTitle = entry.is_dir ? 'Abrir a pasta' : viewable ? 'Abrir no browser (Enter)' : 'Descarregar (o browser não abre este tipo)';
   actions.append(iconButton('row-open', entry.is_dir || viewable ? OPEN_ICON : DOWNLOAD_ICON, openTitle));
-  if (!entry.is_dir) actions.append(iconButton('row-preview', EYE_ICON, 'Pré-visualização (Espaço)'));
+  if (!entry.is_dir) actions.append(iconButton('row-preview', EYE_ICON, 'Pré-visualização: passe o rato (ou Espaço); clique para abrir'));
 
   const date = document.createElement('td');
   date.className = 'muted';
@@ -589,6 +587,7 @@ function snippetFor(text) {
 }
 
 function renderRows(emptyMessage) {
+  hidePreview();
   view.rows = sorted(view.entries);
   view.selected = -1;
   const fragment = document.createDocumentFragment();
@@ -656,8 +655,10 @@ el.tbody.addEventListener('click', (event) => {
   const row = event.target.closest('tr');
   if (!row) return;
   select(Number(row.dataset.i));
-  if (event.target.closest('.row-open')) openEntry(view.rows[view.selected]);
-  else if (event.target.closest('.row-preview')) openPreview();
+  if (event.target.closest('.icon-action')) { // os dois botões da linha abrem o ficheiro
+    hidePreview();
+    openEntry(view.rows[view.selected]);
+  }
 });
 
 el.tbody.addEventListener('dblclick', (event) => {
@@ -719,71 +720,117 @@ async function viewInBrowser(entry) {
 }
 
 // --- pré-visualização ------------------------------------------------------------------------
+//
+// Passar o rato pelo olho mostra, ao lado, um cartão só com o documento: as primeiras páginas de um PDF (com
+// rolagem) ou a imagem. O cartão fica aberto enquanto o rato estiver no olho ou nele. Espaço faz o mesmo para a
+// linha selecionada; Esc fecha. Clicar no olho abre o ficheiro, como o botão Abrir.
 
+const PREVIEW_PAGES = 2; // = preview.MAX_PAGES no servidor
+const HOVER_DELAY = 250; // ms até abrir: passar o rato de passagem não abre nada
+const HIDE_DELAY = 200; // ms para o rato chegar do olho ao cartão
 let previewToken = 0;
+let previewPath = null;
+let hoverTimer;
+let hideTimer;
 
-function openPreview() {
-  const entry = view.rows[view.selected];
-  if (!entry || entry.is_dir) return;
-  fillPreview(entry);
-  if (!el.dialog.open) el.dialog.showModal();
-}
-
-function fillPreview(entry) {
-  const token = ++previewToken;
-  el.pvName.textContent = entry.name;
-  el.pvMeta.textContent = [typeLabel(entry), formatSize(entry.size), formatDate(entry.mtime)].filter(Boolean).join(' · ');
-  el.pvUnc.textContent = entry.unc;
-  el.pvOpen.textContent = canView(entry) ? 'Abrir' : 'Descarregar';
-  el.pvImg.hidden = true;
-  el.pvImg.removeAttribute('src');
-  const placeholder = (text) => {
-    el.pvPlaceholder.innerHTML = iconFor(entry); // SVG fixo
-    const note = document.createElement('span');
-    note.textContent = text;
-    el.pvPlaceholder.append(note);
-    el.pvPlaceholder.hidden = false;
-  };
-  if (!previewTypes.thumbnail.has(entry.ext)) {
-    placeholder('Sem pré-visualização para este tipo de ficheiro');
-    return;
-  }
-  placeholder('A preparar a pré-visualização…');
-  el.pvImg.onload = () => {
+function previewPage(entry, page, token) {
+  const img = document.createElement('img');
+  img.alt = page === 1 ? `Pré-visualização de ${entry.name}` : `Página ${page}`;
+  img.hidden = true;
+  img.onload = () => { if (token === previewToken) img.hidden = false; };
+  img.onerror = () => {
     if (token !== previewToken) return;
-    el.pvPlaceholder.hidden = true;
-    el.pvImg.hidden = false;
+    img.remove();
+    if (page === 1) previewNote(entry, 'Não foi possível mostrar a pré-visualização');
   };
-  el.pvImg.onerror = () => {
-    if (token === previewToken) placeholder('Não foi possível mostrar a pré-visualização');
-  };
-  el.pvImg.alt = `Pré-visualização de ${entry.name}`;
-  el.pvImg.src = apiUrl('/api/thumbnail', { path: entry.path });
+  img.src = apiUrl('/api/thumbnail', { path: entry.path, page });
+  return img;
 }
 
-/** Passa ao ficheiro anterior ou seguinte da lista (salta as pastas). */
-function movePreview(step) {
-  for (let i = view.selected + step; i >= 0 && i < view.rows.length; i += step) {
-    if (!view.rows[i].is_dir) {
-      select(i);
-      fillPreview(view.rows[i]);
-      return;
+function previewNote(entry, text) {
+  const note = document.createElement('div');
+  note.className = 'preview-note';
+  note.innerHTML = iconFor(entry); // SVG fixo
+  const label = document.createElement('span');
+  label.textContent = text;
+  note.append(label);
+  el.preview.replaceChildren(note);
+}
+
+function showPreview(entry, anchor) {
+  clearTimeout(hideTimer);
+  if (!entry || entry.is_dir) return;
+  if (previewPath !== entry.path || el.preview.hidden) {
+    const token = ++previewToken;
+    previewPath = entry.path;
+    if (!previewTypes.thumbnail.has(entry.ext)) {
+      previewNote(entry, 'Sem pré-visualização para este tipo de ficheiro');
+    } else {
+      const loading = document.createElement('div');
+      loading.className = 'preview-loading';
+      loading.textContent = 'A preparar a pré-visualização…';
+      const pages = entry.ext === 'pdf' ? PREVIEW_PAGES : 1;
+      const imgs = Array.from({ length: pages }, (_, n) => previewPage(entry, n + 1, token));
+      imgs[0].addEventListener('load', () => loading.remove(), { once: true });
+      el.preview.replaceChildren(loading, ...imgs);
     }
+    el.preview.scrollTop = 0;
   }
+  el.preview.hidden = false;
+  placePreview(anchor);
 }
 
-el.dialog.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') { event.preventDefault(); movePreview(1); }
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') { event.preventDefault(); movePreview(-1); }
-  if (event.key === ' ') { event.preventDefault(); el.dialog.close(); }
-  if (event.key === 'Enter' && !event.target.closest('button')) { event.preventDefault(); openEntry(view.rows[view.selected]); }
+/** Põe o cartão ao lado do olho (à direita se couber, senão à esquerda), sempre dentro da janela. */
+function placePreview(anchor) {
+  const box = anchor.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = el.preview;
+  const margin = 8;
+  let left = box.right + margin;
+  if (left + width > innerWidth - margin) left = Math.max(margin, box.left - margin - width);
+  const top = Math.min(Math.max(margin, box.top - 40), innerHeight - height - margin);
+  el.preview.style.left = `${left}px`;
+  el.preview.style.top = `${Math.max(margin, top)}px`;
+}
+
+function hidePreview() {
+  clearTimeout(hoverTimer);
+  clearTimeout(hideTimer);
+  el.preview.hidden = true;
+  previewPath = null;
+  ++previewToken;
+}
+
+function scheduleHide() {
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(hidePreview, HIDE_DELAY);
+}
+
+/** Espaço: mostra ou esconde a pré-visualização da linha selecionada. */
+function togglePreview() {
+  if (!el.preview.hidden) { hidePreview(); return; }
+  const row = el.tbody.children[view.selected];
+  const eye = row?.querySelector('.row-preview');
+  if (eye) showPreview(view.rows[view.selected], eye);
+}
+
+el.tbody.addEventListener('mouseover', (event) => {
+  const eye = event.target.closest('.row-preview');
+  if (!eye || eye.contains(event.relatedTarget)) return;
+  clearTimeout(hideTimer);
+  clearTimeout(hoverTimer);
+  const entry = view.rows[Number(eye.closest('tr').dataset.i)];
+  hoverTimer = setTimeout(() => showPreview(entry, eye), el.preview.hidden ? HOVER_DELAY : 0);
 });
-el.dialog.addEventListener('click', (event) => {
-  if (event.target === el.dialog) el.dialog.close(); // clique fora do cartão
+el.tbody.addEventListener('mouseout', (event) => {
+  const eye = event.target.closest('.row-preview');
+  if (!eye || eye.contains(event.relatedTarget)) return;
+  clearTimeout(hoverTimer);
+  if (!el.preview.contains(event.relatedTarget)) scheduleHide();
 });
-el.pvOpen.addEventListener('click', () => openEntry(view.rows[view.selected]));
-el.pvCopy.addEventListener('click', () => copyText(view.rows[view.selected].unc));
-el.pvClose.addEventListener('click', () => el.dialog.close());
+el.preview.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+el.preview.addEventListener('mouseleave', scheduleHide);
+document.querySelector('.table-wrap').addEventListener('scroll', hidePreview, { passive: true });
+addEventListener('resize', hidePreview);
 
 async function loadPreviewTypes() {
   try {
@@ -793,23 +840,6 @@ async function loadPreviewTypes() {
   } catch {
     // sem a lista: tudo se descarrega e o cartão mostra só o ícone
   }
-}
-
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    // Sem HTTPS o browser não dá acesso à área de transferência: usa o método antigo.
-    const area = document.createElement('textarea');
-    area.value = text;
-    area.style.position = 'fixed';
-    area.style.opacity = '0';
-    document.body.append(area);
-    area.select();
-    document.execCommand('copy');
-    area.remove();
-  }
-  toast(`Copiado: ${text}`);
 }
 
 // --- navegação ------------------------------------------------------------------------------
@@ -829,7 +859,7 @@ function typing(target) {
 }
 
 document.addEventListener('keydown', (event) => {
-  if (el.dialog.open) return; // o cartão tem as suas teclas
+  if (event.key === 'Escape' && !el.preview.hidden) { hidePreview(); return; }
   if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); history.back(); return; }
   if (event.altKey && event.key === 'ArrowRight') { event.preventDefault(); history.forward(); return; }
   if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); goUp(); return; }
@@ -856,7 +886,7 @@ document.addEventListener('keydown', (event) => {
     case 'Home': event.preventDefault(); select(0); break;
     case 'End': event.preventDefault(); select(last); break;
     case 'Enter': openEntry(view.rows[view.selected]); break;
-    case ' ': event.preventDefault(); openPreview(); break;
+    case ' ': event.preventDefault(); togglePreview(); break;
     case 'Backspace': event.preventDefault(); goUp(); break;
     default:
   }

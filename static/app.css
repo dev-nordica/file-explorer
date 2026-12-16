@@ -501,48 +501,33 @@ body.login-page {
   .col-type, .list td.type { display: none; }
 }
 
-/* --- cartão de pré-visualização ------------------------------------------ */
+/* --- cartão de pré-visualização (ao passar o rato no olho) ---------------- */
 
 .preview {
-  display: none;
-  width: min(820px, 92vw);
-  max-height: 88vh;
-  padding: 0;
+  position: fixed;
+  z-index: 20;
+  width: min(560px, 46vw);
+  height: min(760px, 80vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
+  background: var(--bg-soft);
   box-shadow: 0 12px 40px var(--shadow);
 }
-.preview[open] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
-.preview::backdrop { background: rgb(0 0 0 / 45%); }
-.preview-image {
+.preview[hidden] { display: none; }
+.preview img { display: block; width: 100%; height: auto; background: #fff; box-shadow: 0 1px 6px var(--shadow); }
+.preview-loading, .preview-note {
+  margin: auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  min-height: 360px;
-  padding: 16px;
-  background: var(--bg-soft);
-  border-right: 1px solid var(--border);
+  gap: 12px;
+  color: var(--muted);
+  text-align: center;
 }
-.preview-image img {
-  max-width: 100%;
-  max-height: calc(88vh - 32px);
-  object-fit: contain;
-  background: #fff;
-  box-shadow: 0 2px 10px var(--shadow);
-}
-.preview-placeholder { display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--muted); text-align: center; }
-.preview-placeholder .icon { width: 96px; height: 96px; }
-.preview-info { display: flex; flex-direction: column; gap: 10px; padding: 20px; overflow: auto; }
-.preview-info h2 { margin: 0; font-size: 1.1em; font-weight: 600; overflow-wrap: anywhere; }
-.preview-info p { margin: 0; }
-.preview-info .muted { color: var(--muted); }
-.preview-unc { font-size: 0.85em; color: var(--muted); overflow-wrap: anywhere; }
-.preview-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-.preview-hint { margin-top: auto !important; font-size: 0.8em; }
-
-@media (max-width: 640px) {
-  .preview[open] { grid-template-columns: 1fr; }
-  .preview-image { border-right: 0; border-bottom: 1px solid var(--border); min-height: 220px; }
-}
+.preview-note .icon { width: 96px; height: 96px; }

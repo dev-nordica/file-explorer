@@ -61,15 +61,14 @@ Quando não escolhe nenhum tipo de ficheiro, a pesquisa também encontra **pasta
 | Ação | Como |
 |---|---|
 | Abrir no browser | botão do documento ao lado do nome, duplo clique ou Enter: PDF, imagens e texto abrem num separador novo do browser, não no programa do Windows. Para guardar uma cópia, use o botão de download do próprio browser |
-| Ver sem abrir | botão do olho ao lado do nome, ou a tecla **Espaço**: abre um cartão com a primeira página (PDF) ou a imagem |
+| Ver sem abrir | parar o rato sobre o olho ao lado do nome (ou a tecla **Espaço**): aparece o documento ao lado, com as duas primeiras páginas de um PDF (role para ver a segunda) ou a imagem. Clicar no olho abre o ficheiro |
 | Word, Excel e outros | o browser não os mostra: o botão ao lado do nome tem uma seta e descarrega o ficheiro |
 | Abrir uma pasta | botão ao lado do nome, duplo clique ou Enter |
-| Copiar o caminho (`\\ndgfs01\DATA$\...`) | botão **Copiar caminho** no cartão de pré-visualização; colar na barra do Explorer do Windows |
 
 Passar o rato sobre uma linha mostra o caminho completo.
 
-No cartão, ← → passam ao ficheiro anterior ou seguinte, Enter abre e Esc (ou um clique fora) fecha. Alguns
-ficheiros não têm pré-visualização (danificados, protegidos ou muito grandes): o cartão mostra o ícone.
+A pré-visualização fica aberta enquanto o rato estiver no olho ou sobre ela, e fecha ao sair (ou com Esc).
+Alguns ficheiros não têm pré-visualização (danificados, protegidos ou muito grandes): aparece o ícone.
 
 Se o browser bloquear o separador novo, permita as janelas de pop-up para a NORDICA-LIB (ícone na barra de
 endereço).
@@ -80,7 +79,7 @@ endereço).
 |---|---|
 | ↑ ↓ Home End | mudar de linha (↓ na caixa de pesquisa salta para os resultados) |
 | Enter | abrir a pasta, ou abrir o ficheiro no browser (os outros tipos descarregam-se) |
-| Espaço | pré-visualização (cartão) do ficheiro selecionado |
+| Espaço | mostrar ou esconder a pré-visualização do ficheiro selecionado |
 | Backspace ou Alt+↑ | subir uma pasta |
 | Alt+← / Alt+→ | anterior / seguinte |
 | Ctrl+F ou F3 | ir para a caixa de pesquisa |

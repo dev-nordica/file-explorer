@@ -148,3 +148,6 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   retirado com as suas funções (contagens, estado do índice, Abrir pasta, Copiar caminho, Ctrl+C). Sem botão
   Descarregar para PDF, imagens e texto (descarrega-se no leitor do browser); Word, Excel e outros continuam a
   descarregar pelo botão da linha.
+- **2026-12-16**: pré-visualização ao passar o rato no olho: cartão só com o documento, duas primeiras páginas dos
+  PDF com rolagem (`/api/thumbnail?page=`, miniaturas de 760 px). Clicar no olho abre o ficheiro. Sem Copiar
+  caminho.

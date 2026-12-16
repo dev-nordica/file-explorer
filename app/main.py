@@ -618,17 +618,22 @@ def view(builder: Builder, path: PathParam, request: Request) -> FileResponse:
 
 @app.get('/api/thumbnail', responses={200: {'content': {'image/jpeg': {}}}})
 def thumbnail(
-    builder: Builder, path: PathParam, thumbnailer: Annotated[preview.Thumbnailer, Depends(get_thumbnailer)]
+    builder: Builder,
+    path: PathParam,
+    thumbnailer: Annotated[preview.Thumbnailer, Depends(get_thumbnailer)],
+    page: Annotated[int, Query(ge=1, le=preview.MAX_PAGES, description='Página do PDF, a contar de 1.')] = 1,
 ) -> Response:
-    """Miniatura de um ficheiro (primeira página de um PDF ou a imagem), em JPEG.
+    """Miniatura de uma página de um ficheiro (uma das primeiras páginas de um PDF, ou a imagem), em JPEG.
 
-    Responde 415 se o tipo não tiver miniatura, 422 se não foi possível gerá-la (ficheiro danificado,
-    protegido, grande demais ou demorado) e 503 se o gerador estiver ocupado. A interface mostra então o ícone.
+    Responde 404 se a página não existir, 415 se o tipo não tiver miniatura, 422 se não foi possível gerá-la
+    (ficheiro danificado, protegido, grande demais ou demorado) e 503 se o gerador estiver ocupado. A interface
+    mostra então o ícone (ou, na página 2, só a primeira).
 
     Args:
         builder: Construtor de entradas.
         path: Caminho relativo do ficheiro.
         thumbnailer: Gerador de miniaturas.
+        page: Página, a contar de 1 (até `preview.MAX_PAGES`).
 
     Returns:
         A miniatura em JPEG.
@@ -638,7 +643,9 @@ def thumbnail(
     if ext not in preview.THUMBNAIL_TYPES:
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Este tipo de ficheiro não tem miniatura.')
     try:
-        data = thumbnailer.thumbnail(target, ext)
+        data = thumbnailer.thumbnail(target, ext, page)
+    except preview.PageNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, 'Esta página não existe.') from None
     except preview.PreviewBusyError:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Miniaturas ocupadas: tente de novo.') from None
     except preview.PreviewError:
