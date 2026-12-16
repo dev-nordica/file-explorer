@@ -119,3 +119,15 @@ class UserInfo(BaseModel):
     username: str
     full_name: str
     company: str = Field(description='Empresa (ica ou nordigal); define a identidade visual')
+
+
+class PreviewTypes(BaseModel):
+    """Extensões com pré-visualização.
+
+    Attributes:
+        inline: Abrem no browser (`/api/view`); as outras descarregam-se.
+        thumbnail: Têm miniatura (`/api/thumbnail`).
+    """
+
+    inline: list[str]
+    thumbnail: list[str]

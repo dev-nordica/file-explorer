@@ -1,4 +1,4 @@
-/* Explorer — aspeto de Explorador de Ficheiros com a identidade da empresa do utilizador.
+/* NORDICA-LIB — aspeto de Explorador de Ficheiros com a identidade da empresa do utilizador.
    ICA (brandbook 2025): preto #000000 e laranja #da7f30, Roboto (por omissão).
    Nordigal (normas gráficas 2020): azul #17385D, verde #00AC94 e cinza #F6F6F6, Barlow.
    O servidor marca a página com <html data-company="...">; o tema claro/escuro é independente. */
@@ -97,7 +97,7 @@ html, body { height: 100%; margin: 0; }
 
 body {
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto 1fr;
   grid-template-columns: minmax(0, 1fr);
   background: var(--bg);
 }
@@ -321,18 +321,33 @@ li.leaf > .node .toggle { visibility: hidden; }
   border-color: var(--selected-border);
 }
 
-.col-name { width: 38%; }
-.col-folder { width: 26%; }
+.col-name { width: 52%; }
+.col-actions { width: 84px; }
 .col-date { width: 15%; }
 .col-type { width: 12%; }
 .col-size { width: 9%; text-align: right !important; }
 .list td.size { text-align: right; color: var(--muted); }
 .list td.muted { color: var(--muted); }
-.list:not(.searching) .col-folder, .list:not(.searching) td.folder { display: none; }
-.list:not(.searching) .col-name { width: 52%; }
 
 .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .name span { overflow: hidden; text-overflow: ellipsis; }
+/* Coluna de ações: Abrir (ou Descarregar) e Pré-visualização, lado a lado como um grupo de botões. */
+.row-actions { white-space: nowrap; }
+.icon-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+}
+.icon-action + .icon-action { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.icon-action:has(+ .icon-action) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.icon-action svg { width: 16px; height: 16px; }
+.icon-action:hover:not(:disabled) { color: var(--text); border-color: var(--selected-border); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Excerto do texto (resultados encontrados pelo conteúdo): duas linhas no máximo, alinhado com o nome. */
 .snippet {
   margin: 2px 0 0 26px;
@@ -359,29 +374,12 @@ li.leaf > .node .toggle { visibility: hidden; }
 
 .empty { padding: 40px; text-align: center; color: var(--muted); }
 
-/* --- barra de estado ----------------------------------------------------- */
-
-.statusbar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 32px;
-  padding: 3px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-soft);
-  color: var(--muted);
-}
-.actions { display: flex; gap: 6px; }
-.actions button { padding: 2px 10px; color: var(--text); }
-.status-index { margin-left: auto; }
-.status-index.warning { color: var(--danger); }
-
 /* --- aviso temporário ---------------------------------------------------- */
 
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 48px;
+  bottom: 24px;
   transform: translateX(-50%);
   max-width: 80vw;
   padding: 8px 14px;
@@ -501,4 +499,50 @@ body.login-page {
   .user-name { display: none; }
   .search { width: 46vw; }
   .col-type, .list td.type { display: none; }
+}
+
+/* --- cartão de pré-visualização ------------------------------------------ */
+
+.preview {
+  display: none;
+  width: min(820px, 92vw);
+  max-height: 88vh;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 12px 40px var(--shadow);
+}
+.preview[open] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+.preview::backdrop { background: rgb(0 0 0 / 45%); }
+.preview-image {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  padding: 16px;
+  background: var(--bg-soft);
+  border-right: 1px solid var(--border);
+}
+.preview-image img {
+  max-width: 100%;
+  max-height: calc(88vh - 32px);
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 2px 10px var(--shadow);
+}
+.preview-placeholder { display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--muted); text-align: center; }
+.preview-placeholder .icon { width: 96px; height: 96px; }
+.preview-info { display: flex; flex-direction: column; gap: 10px; padding: 20px; overflow: auto; }
+.preview-info h2 { margin: 0; font-size: 1.1em; font-weight: 600; overflow-wrap: anywhere; }
+.preview-info p { margin: 0; }
+.preview-info .muted { color: var(--muted); }
+.preview-unc { font-size: 0.85em; color: var(--muted); overflow-wrap: anywhere; }
+.preview-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.preview-hint { margin-top: auto !important; font-size: 0.8em; }
+
+@media (max-width: 640px) {
+  .preview[open] { grid-template-columns: 1fr; }
+  .preview-image { border-right: 0; border-bottom: 1px solid var(--border); min-height: 220px; }
 }

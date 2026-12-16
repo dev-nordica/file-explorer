@@ -6,8 +6,15 @@ Passos de um login (`KerberosAuthenticator`):
    (só um valor cifrado com uma chave derivada dela). O KDC recusa palavras-passe erradas, contas
    desativadas e bloqueadas, e avisa quando a palavra-passe expirou.
 2. **O KDC é verdadeiro?** Sem este passo, alguém na rede podia fazer-se passar pelo KDC e aceitar qualquer
-   palavra-passe. Pede-se um bilhete para o serviço do Explorer (`KERBEROS_SERVICE_PRINCIPAL`, um SPN da
-   conta de serviço) e decifra-se com a chave dessa conta: só o KDC verdadeiro a conhece.
+   palavra-passe. Prova-se com a conta de serviço (`KERBEROS_SERVICE_USER`), de uma de duas formas:
+
+   - **U2U** (*user-to-user*, por omissão, não precisa de SPN): a NORDICA-LIB tem um TGT da conta de serviço
+     (`ServiceTicketCache`; só o KDC verdadeiro o consegue dar, porque só ele conhece a palavra-passe dessa
+     conta). Com o TGT do utilizador, pede-se um bilhete dirigido à conta de serviço com esse TGT em anexo
+     (`enc-tkt-in-skey`); o KDC cifra-o com a chave de sessão do TGT da conta de serviço, que só ele e o
+     NORDICA-LIB conhecem. Se decifrar e for do utilizador, o KDC é verdadeiro.
+   - **SPN** (se `KERBEROS_SERVICE_PRINCIPAL` estiver preenchido): pede-se um bilhete para esse SPN da conta de
+     serviço e decifra-se com as chaves derivadas da palavra-passe dela.
 3. **Dados da conta** por LDAP (porta 389) autenticado por Kerberos e cifrado por ele (*sealing*): nome e
    empresa (atributo `company`). Se o LDAP falhar, o login segue com o nome de utilizador e a empresa por
    omissão (as credenciais já foram validadas).
@@ -17,8 +24,12 @@ Os controladores são tentados por ordem; passa-se ao seguinte só quando um nã
 
 import asyncio
 import contextlib
+import datetime
 import logging
 import re
+import secrets
+import threading
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -28,9 +39,25 @@ from minikerberos.aioclient import AIOKerberosClient
 from minikerberos.common.creds import KerberosCredential
 from minikerberos.common.spn import KerberosSPN
 from minikerberos.common.target import KerberosTarget
-from minikerberos.protocol.asn1_structs import EncTicketPart
+from minikerberos.protocol.asn1_structs import (
+    AP_REQ,
+    KDC_REQ_BODY,
+    TGS_REQ,
+    APOptions,
+    Authenticator,
+    Checksum,
+    EncryptedData,
+    EncTicketPart,
+    KDCOptions,
+    PrincipalName,
+    Realm,
+    Ticket,
+    krb5_pvno,
+)
+from minikerberos.protocol.constants import MESSAGE_TYPE, NAME_TYPE, PaDataType
 from minikerberos.protocol.encryption import Enctype, decrypt, string_to_key
 from minikerberos.protocol.errors import KerberosError, KerberosErrorCode
+from minikerberos.protocol.tgs_checksum import tgs_checksum
 from msldap.commons.factory import LDAPConnectionFactory
 
 from app import auth
@@ -42,6 +69,17 @@ for _name in ('minikerberos', 'msldap', 'asyauth', 'asysocks', 'unicrypto'):
     logging.getLogger(_name).setLevel(logging.WARNING)
 
 TICKET_KEY_USAGE = 2  # RFC 4120: a parte cifrada de um bilhete usa a chave do serviço com o uso 2
+AUTHENTICATOR_KEY_USAGE = 7  # RFC 4120: autenticador de um pedido TGS, com a chave de sessão do TGT
+SERVICE_TGT_MARGIN = datetime.timedelta(minutes=30)  # renova o TGT da conta de serviço antes de expirar
+# Depois de o AD recusar a conta de serviço, não volta a tentar durante este tempo: o AD bloqueia contas ao fim de 5
+# falhas em 30 minutos, e cada login tentaria outra vez (a conta pode ser usada por outras aplicações).
+SERVICE_FAILURE_PAUSE = 600.0
+SERVICE_REFUSED_CODES = frozenset({
+    KerberosErrorCode.KDC_ERR_PREAUTH_FAILED,
+    KerberosErrorCode.KDC_ERR_C_PRINCIPAL_UNKNOWN,
+    KerberosErrorCode.KDC_ERR_CLIENT_REVOKED,
+    KerberosErrorCode.KDC_ERR_KEY_EXPIRED,
+})
 SERVICE_ETYPES = (Enctype.AES256, Enctype.AES128, Enctype.RC4)
 MAX_ACCOUNT_LENGTH = 64
 # Nome de conta: letras (com acentos), dígitos, ponto, hífen, sublinhado e apóstrofo; não pode começar por ponto.
@@ -116,7 +154,6 @@ class KerberosSettings:
             missing += [
                 name
                 for name, value in (
-                    ('KERBEROS_SERVICE_PRINCIPAL', self.service_principal),
                     ('KERBEROS_SERVICE_USER', self.service_user),
                     ('KERBEROS_SERVICE_PASSWORD', self.service_password),
                 )
@@ -199,6 +236,145 @@ def verify_service_ticket(ticket: dict, keys: dict[int, Any], username: str, rea
 
 
 @dataclass(frozen=True)
+class ServiceTicket:
+    """TGT da conta de serviço e a chave de sessão dele (para o U2U)."""
+
+    tgt: dict
+    session_key: Any = field(repr=False)
+    expires: datetime.datetime
+
+
+class ServiceUnavailableError(Exception):
+    """Não há TGT da conta de serviço: o AD recusou-a (palavra-passe, conta) ou está em pausa depois disso."""
+
+
+class ServiceTicketCache:
+    """TGT da conta de serviço, partilhado por todos os logins e renovado antes de expirar.
+
+    Os controladores de um domínio partilham a chave do `krbtgt`, por isso um TGT de um serve para os outros.
+    Se o AD recusar a conta de serviço, fica em pausa `SERVICE_FAILURE_PAUSE` segundos (ver a constante).
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._tickets: dict[tuple[str, str], ServiceTicket] = {}
+        self._refused_at: dict[tuple[str, str], float] = {}
+
+    def clear(self) -> None:
+        """Esquece os bilhetes e as pausas (testes, ou depois de um bilhete não decifrar)."""
+        with self._lock:
+            self._tickets.clear()
+            self._refused_at.clear()
+
+    def forget(self, settings: KerberosSettings) -> None:
+        """Esquece o bilhete desta conta de serviço (o próximo login pede outro)."""
+        with self._lock:
+            self._tickets.pop((settings.realm.upper(), settings.service_user.casefold()), None)
+
+    async def get(self, settings: KerberosSettings, dc: DomainController) -> ServiceTicket:
+        """O TGT da conta de serviço, pedido a `dc` se não houver um válido.
+
+        Raises:
+            ServiceUnavailableError: O AD recusou a conta de serviço (agora ou há menos de `SERVICE_FAILURE_PAUSE`).
+            KerberosError: Outro erro do KDC.
+            OSError, TimeoutError: O controlador não respondeu.
+        """
+        key = (settings.realm.upper(), settings.service_user.casefold())
+        now = datetime.datetime.now(datetime.UTC)
+        with self._lock:
+            ticket = self._tickets.get(key)
+            if ticket is not None and ticket.expires - SERVICE_TGT_MARGIN > now:
+                return ticket
+            refused = self._refused_at.get(key)
+            if refused is not None and self._clock() - refused < SERVICE_FAILURE_PAUSE:
+                raise ServiceUnavailableError('conta de serviço recusada há pouco; em pausa')
+        credential = KerberosCredential()
+        credential.username, credential.domain = settings.service_user, settings.realm
+        credential.password = settings.service_password
+        client = AIOKerberosClient(credential, KerberosTarget(dc.ip, timeout=settings.timeout))
+        try:
+            await client.get_TGT()
+        except KerberosError as error:
+            if error.errorcode in SERVICE_REFUSED_CODES:
+                with self._lock:
+                    self._refused_at[key] = self._clock()
+                name = getattr(error.errorcode, 'name', error.errorcode)
+                logger.error('O AD recusou a conta de serviço %r (%s): logins em pausa', settings.service_user, name)
+                raise ServiceUnavailableError(str(name)) from None
+            raise
+        ticket = ServiceTicket(client.kerberos_TGT, client.kerberos_session_key, _endtime(client.kerberos_TGT_encpart))
+        with self._lock:
+            self._tickets[key] = ticket
+            self._refused_at.pop(key, None)
+        logger.info('TGT da conta de serviço %r obtido; válido até %s', settings.service_user, ticket.expires)
+        return ticket
+
+
+def _endtime(enc_part: dict) -> datetime.datetime:
+    """Fim de validade de um TGT (parte decifrada da resposta), sempre com fuso."""
+    end = enc_part['endtime']
+    return end if end.tzinfo else end.replace(tzinfo=datetime.UTC)
+
+
+SERVICE_TICKETS = ServiceTicketCache()
+
+
+async def request_u2u_ticket(client: AIOKerberosClient, service: ServiceTicket, realm: str, service_user: str) -> dict:
+    """Pede, com o TGT de `client`, um bilhete U2U dirigido à conta de serviço (sem SPN).
+
+    O pedido leva o TGT da conta de serviço em `additional-tickets` e a opção `enc-tkt-in-skey`: o KDC cifra o
+    bilhete com a chave de sessão desse TGT.
+
+    Returns:
+        O bilhete (`Ticket` nativo), por decifrar.
+
+    Raises:
+        KerberosError: O KDC recusou o pedido.
+    """
+    now = datetime.datetime.now(datetime.UTC)
+    body = KDC_REQ_BODY({
+        'kdc-options': KDCOptions({'forwardable', 'renewable', 'canonicalize', 'enc-tkt-in-skey'}),
+        'realm': realm.upper(),
+        'sname': PrincipalName({'name-type': NAME_TYPE.PRINCIPAL.value, 'name-string': [service_user]}),
+        'till': (now + datetime.timedelta(hours=1)).replace(microsecond=0),
+        'nonce': secrets.randbits(31),
+        'etype': [int(e) for e in SERVICE_ETYPES],
+        'additional-tickets': [Ticket(service.tgt['ticket'])],
+    })
+    authenticator = {
+        'authenticator-vno': krb5_pvno,
+        'crealm': Realm(client.kerberos_TGT['crealm']),
+        'cname': client.kerberos_TGT['cname'],
+        'cusec': now.microsecond,
+        'ctime': now.replace(microsecond=0),
+    }
+    checksum = tgs_checksum(client.kerberos_session_key, body.dump())
+    if checksum is not None:
+        authenticator['cksum'] = Checksum(checksum)
+    sealed = client.kerberos_cipher.encrypt(
+        client.kerberos_session_key, AUTHENTICATOR_KEY_USAGE, Authenticator(authenticator).dump(), None
+    )
+    ap_req = AP_REQ({
+        'pvno': krb5_pvno,
+        'msg-type': MESSAGE_TYPE.KRB_AP_REQ.value,
+        'ap-options': APOptions(set()),
+        'ticket': Ticket(client.kerberos_TGT['ticket']),
+        'authenticator': EncryptedData({'etype': client.kerberos_cipher_type, 'cipher': sealed}),
+    })
+    request = TGS_REQ({
+        'pvno': krb5_pvno,
+        'msg-type': MESSAGE_TYPE.KRB_TGS_REQ.value,
+        'padata': [{'padata-type': PaDataType.TGS_REQ.value, 'padata-value': ap_req.dump()}],
+        'req-body': body,
+    })
+    reply = await client.ksoc.sendrecv(request.dump())
+    if reply.name == 'KRB_ERROR':
+        raise KerberosError(reply, 'U2U recusado')
+    return reply.native['ticket']
+
+
+@dataclass(frozen=True)
 class Account:
     """Dados de uma conta do AD."""
 
@@ -219,8 +395,9 @@ def _first(value: object) -> str:
 class KerberosDirectory:
     """Fala com o AD: bilhete Kerberos, verificação do KDC e leitura da conta por LDAP."""
 
-    def __init__(self, settings: KerberosSettings):
+    def __init__(self, settings: KerberosSettings, service_tickets: ServiceTicketCache | None = None):
         self.settings = settings
+        self.service_tickets = SERVICE_TICKETS if service_tickets is None else service_tickets
 
     async def login(self, dc: DomainController, username: str, password: str) -> Account:
         """Valida as credenciais num controlador e devolve a conta.
@@ -236,23 +413,40 @@ class KerberosDirectory:
         credential.username, credential.domain, credential.password = username, settings.realm, password
         client = AIOKerberosClient(credential, KerberosTarget(dc.ip, timeout=settings.timeout))
         try:
-            await self._verified_tgt(client, username)
+            await self._verified_tgt(client, dc, username)
+        except ServiceUnavailableError:
+            raise auth.AuthUnavailableError('conta de serviço da NORDICA-LIB recusada pelo AD') from None
         except KerberosError as error:
             raise self._translate(error, username) from None
         except (OSError, TimeoutError) as error:
             raise DomainControllerUnreachableError(str(error)) from error
         return await self._read_account(dc, username, password)
 
-    async def _verified_tgt(self, client: AIOKerberosClient, username: str) -> None:
-        """Pede o TGT e, se configurado, prova que o KDC é verdadeiro com o bilhete de serviço."""
+    async def _verified_tgt(self, client: AIOKerberosClient, dc: DomainController, username: str) -> None:
+        """Pede o TGT e, se configurado, prova que o KDC é verdadeiro (U2U, ou SPN se houver)."""
         settings = self.settings
         await client.get_TGT()
         if not settings.verify_kdc:
             return
-        spn = KerberosSPN.from_spn(f'{settings.service_principal}@{settings.realm.upper()}')
-        ticket, _, _ = await client.get_TGS(spn)
-        if not verify_service_ticket(ticket['ticket'], service_keys(settings), username, settings.realm):
-            logger.error('Bilhete de serviço inválido para %r: KDC falso ou chave da conta de serviço errada', username)
+        if settings.service_principal:
+            spn = KerberosSPN.from_spn(f'{settings.service_principal}@{settings.realm.upper()}')
+            ticket, _, _ = await client.get_TGS(spn)
+            keys = service_keys(settings)
+        else:
+            service = await self.service_tickets.get(settings, dc)
+            try:
+                ticket = {'ticket': await request_u2u_ticket(client, service, settings.realm, settings.service_user)}
+            except KerberosError as error:
+                self.service_tickets.forget(settings)  # TGT da conta de serviço já não serve (ex.: expirado)
+                name = getattr(error.errorcode, 'name', error.errorcode)
+                logger.error('O AD recusou o pedido U2U para %r: %s', username, name)
+                raise auth.AuthUnavailableError('pedido U2U recusado pelo AD') from None
+            keys = {int(service.session_key.enctype): service.session_key}
+        if not verify_service_ticket(ticket['ticket'], keys, username, settings.realm):
+            self.service_tickets.forget(settings)
+            logger.error(
+                'Bilhete de verificação inválido para %r: KDC falso ou chave da conta de serviço errada', username
+            )
             raise InvalidCredentialsError
 
     def _translate(self, error: KerberosError, username: str) -> Exception:
@@ -264,7 +458,7 @@ class KerberosDirectory:
             return InvalidCredentialsError()
         if code == KerberosErrorCode.KDC_ERR_S_PRINCIPAL_UNKNOWN:
             logger.error('O SPN %r não existe no AD (setspn na conta de serviço)', self.settings.service_principal)
-            return auth.AuthUnavailableError('SPN do Explorer em falta no AD')
+            return auth.AuthUnavailableError('SPN da NORDICA-LIB em falta no AD')
         logger.error('Erro Kerberos inesperado para %r: %s', username, getattr(code, 'name', code))
         return InvalidCredentialsError()
 

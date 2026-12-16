@@ -1,6 +1,6 @@
 # Documentação para desenvolvedores
 
-Guia técnico para quem mantém e evolui o Explorer.
+Guia técnico para quem mantém e evolui a NORDICA-LIB (projeto `explorer`).
 
 !!! warning "Estado do projeto"
     Fase 3 concluída: interface no browser e login (utilizadores de teste; o login no Active Directory por Kerberos está feito e espera a

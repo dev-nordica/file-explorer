@@ -1,4 +1,4 @@
-// Explorer — interface web. Sem framework nem build: fala com a API em /api.
+// NORDICA-LIB — interface web. Sem framework nem build: fala com a API em /api.
 //
 // Estado de navegação no endereço (#path=...&q=...), para o "Anterior"/"Seguinte" do browser e para se poder
 // partilhar ou recarregar uma pesquisa. Nomes de ficheiros entram sempre por textContent, nunca por innerHTML.
@@ -10,9 +10,11 @@ const el = {
   breadcrumb: $('breadcrumb'), form: $('search-form'), q: $('q'), stop: $('btn-stop'), searchBtn: $('btn-search'),
   type: $('type'), ext: $('ext'), from: $('from'), to: $('to'), live: $('live'), clear: $('btn-clear'),
   tree: $('tree'), banner: $('banner'), table: $('list'), tbody: document.querySelector('#list tbody'),
-  empty: $('empty'), count: $('status-count'), actions: $('actions'), open: $('btn-open'),
-  openFolder: $('btn-open-folder'), copy: $('btn-copy'), indexStatus: $('status-index'), toast: $('toast'),
+  empty: $('empty'), toast: $('toast'),
   userName: $('user-name'), logout: $('btn-logout'), theme: $('btn-theme'),
+  dialog: $('preview'), pvImg: $('preview-img'), pvPlaceholder: $('preview-placeholder'), pvName: $('preview-name'),
+  pvMeta: $('preview-meta'), pvUnc: $('preview-unc'), pvOpen: $('preview-open'),
+  pvCopy: $('preview-copy'), pvClose: $('preview-close'),
 };
 
 // --- tipos e ícones -------------------------------------------------------------
@@ -60,13 +62,6 @@ function formatSize(size) {
 function formatDate(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso ?? '');
   return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : '';
-}
-
-function formatAge(minutes) {
-  if (minutes < 1) return 'há menos de 1 min';
-  if (minutes < 60) return `há ${Math.floor(minutes)} min`;
-  const h = Math.floor(minutes / 60);
-  return `há ${h} h ${Math.floor(minutes % 60)} min`;
 }
 
 function plural(n, one, many) {
@@ -202,7 +197,6 @@ const view = {
   selected: -1,
   searchCtrl: null,
   loadToken: 0,
-  info: '', // texto da barra de estado quando nada está selecionado
 };
 
 let rootUnc = '';
@@ -263,7 +257,7 @@ function renderBreadcrumb() {
     el.breadcrumb.append(label);
   }
   el.breadcrumb.scrollLeft = el.breadcrumb.scrollWidth; // caminho comprido: mostra o fim, como o Windows
-  document.title = `${parts.at(-1) ?? rootLabel()} — Explorer`;
+  document.title = `${parts.at(-1) ?? rootLabel()} — NORDICA-LIB`;
 }
 
 function sep() {
@@ -282,21 +276,15 @@ async function loadFolder(path, select = null) {
   const token = ++view.loadToken;
   setMode('folder');
   showBanner('');
-  setStatus('A carregar…');
   try {
     const content = await getJson(apiUrl('/api/list', { path }));
     if (token !== view.loadToken) return;
     view.entries = content.entries;
-    view.info = plural(content.entries.length, 'item', 'itens');
-    if (content.skipped) {
-      view.info += ` · ${plural(content.skipped, 'item ilegível', 'itens ilegíveis')}`;
-    }
     renderRows(content.entries.length ? '' : 'Esta pasta está vazia.');
     if (select) selectByPath(select);
   } catch (error) {
     if (token !== view.loadToken) return;
     view.entries = [];
-    view.info = '';
     renderRows('');
     showBanner(error.status === 404 ? 'A pasta não existe (ou foi apagada ou mudou de nome).' : error.message, true);
   }
@@ -324,11 +312,9 @@ async function runSearch(state, preview = false) {
   view.searchCtrl = ctrl;
   setMode('search');
   view.entries = [];
-  view.info = '';
   renderRows('');
   showBanner('');
   setSearching(true);
-  setStatus(state.live ? 'A percorrer as pastas…' : 'A pesquisar…');
 
   const params = { path: state.path };
   for (const key of SEARCH_KEYS) if (state[key]) params[key] = state[key];
@@ -344,7 +330,6 @@ async function runSearch(state, preview = false) {
     if (!pending.length) return;
     appendRows(pending);
     pending = [];
-    setStatus(`A pesquisar… ${plural(view.entries.length, 'resultado', 'resultados')}`);
   };
 
   try {
@@ -385,23 +370,10 @@ function finishSearch(end, aborted, preview = false) {
   setSearching(false);
   const count = view.entries.length;
   if (!end) {
-    view.info = aborted ? `Pesquisa interrompida: ${plural(count, 'resultado', 'resultados')}` : '';
-    if (!count && !aborted) renderRows('');
-    setStatus(view.info);
+    if (aborted) showBanner(`Pesquisa interrompida: ${plural(count, 'resultado', 'resultados')}.`);
+    else if (!count) renderRows('');
     return;
   }
-  const parts = [plural(count, 'resultado', 'resultados')];
-  const byContent = view.entries.filter((e) => e.snippet).length;
-  if (byContent) parts.push(`${numberFmt.format(byContent)} pelo texto do ficheiro`);
-  if (end.source === 'index') {
-    parts.push(`índice ${formatAge((Date.now() - Date.parse(end.index_built_at)) / 60000)}`);
-  } else {
-    parts.push(`tempo real, ${plural(end.folders, 'pasta percorrida', 'pastas percorridas')}`);
-    if (end.skipped) parts.push(plural(end.skipped, 'pasta sem acesso', 'pastas sem acesso'));
-    parts.push(`${end.elapsed.toLocaleString('pt-PT')} s`);
-  }
-  view.info = parts.join(' · ');
-
   const notes = [];
   if (end.reason) notes.push(`Pesquisa em tempo real: ${end.reason}.`);
   if (end.truncated && preview) {
@@ -412,7 +384,6 @@ function finishSearch(end, aborted, preview = false) {
   if (end.timed_out) notes.push('A pesquisa demorou demasiado e foi interrompida: pesquise numa pasta mais pequena.');
   showBanner(notes.join(' '));
   if (!count) renderRows('Nenhum resultado. Experimente outro nome ou menos filtros.');
-  setStatus(view.info);
 }
 
 function criteriaFromForm() {
@@ -522,7 +493,6 @@ const collator = new Intl.Collator('pt-PT', { numeric: true, sensitivity: 'base'
 
 const SORT_VALUE = {
   name: (e) => e.name,
-  parent: (e) => e.parent,
   mtime: (e) => e.mtime ?? '',
   type: (e) => typeLabel(e),
   size: (e) => e.size ?? -1,
@@ -542,6 +512,27 @@ function sorted(entries) {
   });
 }
 
+const EYE_ICON = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M1.5 9S4.5 3.8 9 3.8 16.5 9 16.5 9 '
+  + '13.5 14.2 9 14.2 1.5 9 1.5 9z" fill="none" stroke="currentColor" stroke-width="1.4"/>'
+  + '<circle cx="9" cy="9" r="2.4" fill="currentColor"/></svg>';
+
+const OPEN_ICON = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 1.5h6l3.5 3.5v11a.5.5 0 0 1-.5.5h-9'
+  + 'a.5.5 0 0 1-.5-.5V2a.5.5 0 0 1 .5-.5z M10.5 1.5V5H14 M6.5 9h5 M6.5 11.5h5 M6.5 14h3" fill="none" '
+  + 'stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+const DOWNLOAD_ICON = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2v9.5 M5 7.5l4 4 4-4 M3 13.5v2h12v-2" '
+  + 'fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** Botão só com ícone (SVG fixo, sem dados do utilizador), para a coluna de ações. */
+function iconButton(className, svg, title) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `icon-action ${className}`;
+  button.title = title;
+  button.setAttribute('aria-label', title);
+  button.innerHTML = svg;
+  return button;
+}
+
 function rowFor(entry, index) {
   const tr = document.createElement('tr');
   tr.dataset.i = String(index);
@@ -557,9 +548,12 @@ function rowFor(entry, index) {
   name.append(wrap);
   if (entry.snippet) name.append(snippetFor(entry.snippet));
 
-  const folder = document.createElement('td');
-  folder.className = 'folder muted';
-  folder.textContent = entry.parent ? toBackslash(entry.parent) : rootLabel();
+  const actions = document.createElement('td');
+  actions.className = 'row-actions';
+  const viewable = canView(entry);
+  const openTitle = entry.is_dir ? 'Abrir a pasta' : viewable ? 'Abrir no browser (Enter)' : 'Descarregar (o browser não abre este tipo)';
+  actions.append(iconButton('row-open', entry.is_dir || viewable ? OPEN_ICON : DOWNLOAD_ICON, openTitle));
+  if (!entry.is_dir) actions.append(iconButton('row-preview', EYE_ICON, 'Pré-visualização (Espaço)'));
 
   const date = document.createElement('td');
   date.className = 'muted';
@@ -573,7 +567,7 @@ function rowFor(entry, index) {
   size.className = 'size';
   size.textContent = entry.is_dir ? '' : formatSize(entry.size);
 
-  tr.append(name, folder, date, type, size);
+  tr.append(name, actions, date, type, size);
   return tr;
 }
 
@@ -602,7 +596,6 @@ function renderRows(emptyMessage) {
   el.tbody.replaceChildren(fragment);
   el.empty.textContent = emptyMessage;
   el.empty.hidden = !emptyMessage || view.rows.length > 0;
-  updateSelection();
 }
 
 function appendRows(entries) {
@@ -652,7 +645,6 @@ function select(index) {
     row.classList.add('selected');
     row.scrollIntoView({ block: 'nearest' });
   }
-  updateSelection();
 }
 
 function selectByPath(path) {
@@ -660,61 +652,147 @@ function selectByPath(path) {
   if (index >= 0) select(index);
 }
 
-function updateSelection() {
-  const entry = view.rows[view.selected];
-  el.actions.hidden = !entry;
-  if (!entry) {
-    setStatus(view.info);
-    return;
-  }
-  el.open.textContent = entry.is_dir ? 'Abrir' : 'Descarregar';
-  el.openFolder.hidden = view.mode !== 'search';
-  const size = entry.is_dir ? '' : ` · ${formatSize(entry.size)}`;
-  setStatus(`${view.info} · 1 item selecionado${size}`);
-}
-
-function setStatus(text) {
-  el.count.textContent = text;
-}
-
 el.tbody.addEventListener('click', (event) => {
   const row = event.target.closest('tr');
-  if (row) select(Number(row.dataset.i));
+  if (!row) return;
+  select(Number(row.dataset.i));
+  if (event.target.closest('.row-open')) openEntry(view.rows[view.selected]);
+  else if (event.target.closest('.row-preview')) openPreview();
 });
 
 el.tbody.addEventListener('dblclick', (event) => {
+  if (event.target.closest('.icon-action')) return; // os botões da linha já agiram no clique
   const row = event.target.closest('tr');
   if (row) openEntry(view.rows[Number(row.dataset.i)]);
 });
 
+// Extensões que abrem no browser e que têm miniatura (de /api/preview-types).
+const previewTypes = { inline: new Set(), thumbnail: new Set() };
+const canView = (entry) => !entry.is_dir && previewTypes.inline.has(entry.ext);
+
 function openEntry(entry) {
   if (!entry) return;
   if (entry.is_dir) go({ ...emptyState(), path: entry.path });
+  else if (canView(entry)) viewInBrowser(entry);
   else download(entry);
+}
+
+/** Confirma que o ficheiro ainda existe e se pode ler (um resultado do índice pode ter até 30 min). */
+async function checkFile(url, verb) {
+  const check = await apiFetch(url, { method: 'HEAD' });
+  if (check.ok) return true;
+  if (check.status === 404) {
+    toast('O ficheiro já não existe: foi apagado, movido ou mudou de nome depois da última atualização do índice.', true);
+  } else if (check.status === 403) {
+    toast('Sem permissão para ler este ficheiro.', true);
+  } else {
+    toast(`Não foi possível ${verb} (erro ${check.status}).`, true);
+  }
+  return false;
 }
 
 async function download(entry) {
   const url = apiUrl('/api/download', { path: entry.path });
-  // Confirma primeiro que o ficheiro ainda existe: um resultado do índice pode ter até 30 min.
-  const check = await apiFetch(url, { method: 'HEAD' });
-  if (check.status === 404) {
-    toast('O ficheiro já não existe: foi apagado, movido ou mudou de nome depois da última atualização do índice.', true);
-    return;
-  }
-  if (check.status === 403) {
-    toast('Sem permissão para ler este ficheiro.', true);
-    return;
-  }
-  if (!check.ok) {
-    toast(`Não foi possível descarregar (erro ${check.status}).`, true);
-    return;
-  }
+  if (!(await checkFile(url, 'descarregar'))) return;
   const link = document.createElement('a');
   link.href = url;
   link.download = entry.name;
   document.body.append(link);
   link.click();
   link.remove();
+}
+
+/**
+ * Abre o ficheiro num separador novo, no browser (e não no programa do Windows). O separador abre-se já, ainda
+ * dentro do clique (senão o browser bloqueia-o), e só recebe o endereço depois de confirmado o ficheiro.
+ */
+async function viewInBrowser(entry) {
+  const url = apiUrl('/api/view', { path: entry.path });
+  const tab = window.open('', '_blank');
+  if (!tab) {
+    toast('O browser bloqueou o separador novo: permita janelas de pop-up para esta aplicação.', true);
+    return;
+  }
+  tab.opener = null;
+  if (await checkFile(url, 'abrir')) tab.location.replace(url);
+  else tab.close();
+}
+
+// --- pré-visualização ------------------------------------------------------------------------
+
+let previewToken = 0;
+
+function openPreview() {
+  const entry = view.rows[view.selected];
+  if (!entry || entry.is_dir) return;
+  fillPreview(entry);
+  if (!el.dialog.open) el.dialog.showModal();
+}
+
+function fillPreview(entry) {
+  const token = ++previewToken;
+  el.pvName.textContent = entry.name;
+  el.pvMeta.textContent = [typeLabel(entry), formatSize(entry.size), formatDate(entry.mtime)].filter(Boolean).join(' · ');
+  el.pvUnc.textContent = entry.unc;
+  el.pvOpen.textContent = canView(entry) ? 'Abrir' : 'Descarregar';
+  el.pvImg.hidden = true;
+  el.pvImg.removeAttribute('src');
+  const placeholder = (text) => {
+    el.pvPlaceholder.innerHTML = iconFor(entry); // SVG fixo
+    const note = document.createElement('span');
+    note.textContent = text;
+    el.pvPlaceholder.append(note);
+    el.pvPlaceholder.hidden = false;
+  };
+  if (!previewTypes.thumbnail.has(entry.ext)) {
+    placeholder('Sem pré-visualização para este tipo de ficheiro');
+    return;
+  }
+  placeholder('A preparar a pré-visualização…');
+  el.pvImg.onload = () => {
+    if (token !== previewToken) return;
+    el.pvPlaceholder.hidden = true;
+    el.pvImg.hidden = false;
+  };
+  el.pvImg.onerror = () => {
+    if (token === previewToken) placeholder('Não foi possível mostrar a pré-visualização');
+  };
+  el.pvImg.alt = `Pré-visualização de ${entry.name}`;
+  el.pvImg.src = apiUrl('/api/thumbnail', { path: entry.path });
+}
+
+/** Passa ao ficheiro anterior ou seguinte da lista (salta as pastas). */
+function movePreview(step) {
+  for (let i = view.selected + step; i >= 0 && i < view.rows.length; i += step) {
+    if (!view.rows[i].is_dir) {
+      select(i);
+      fillPreview(view.rows[i]);
+      return;
+    }
+  }
+}
+
+el.dialog.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') { event.preventDefault(); movePreview(1); }
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') { event.preventDefault(); movePreview(-1); }
+  if (event.key === ' ') { event.preventDefault(); el.dialog.close(); }
+  if (event.key === 'Enter' && !event.target.closest('button')) { event.preventDefault(); openEntry(view.rows[view.selected]); }
+});
+el.dialog.addEventListener('click', (event) => {
+  if (event.target === el.dialog) el.dialog.close(); // clique fora do cartão
+});
+el.pvOpen.addEventListener('click', () => openEntry(view.rows[view.selected]));
+el.pvCopy.addEventListener('click', () => copyText(view.rows[view.selected].unc));
+el.pvClose.addEventListener('click', () => el.dialog.close());
+
+async function loadPreviewTypes() {
+  try {
+    const types = await getJson('/api/preview-types');
+    previewTypes.inline = new Set(types.inline);
+    previewTypes.thumbnail = new Set(types.thumbnail);
+  } catch {
+    // sem a lista: tudo se descarrega e o cartão mostra só o ícone
+  }
 }
 
 async function copyText(text) {
@@ -734,16 +812,6 @@ async function copyText(text) {
   toast(`Copiado: ${text}`);
 }
 
-el.open.addEventListener('click', () => openEntry(view.rows[view.selected]));
-el.openFolder.addEventListener('click', () => {
-  const entry = view.rows[view.selected];
-  if (entry) go({ ...emptyState(), path: entry.parent }, entry.path);
-});
-el.copy.addEventListener('click', () => {
-  const entry = view.rows[view.selected];
-  if (entry) copyText(entry.unc);
-});
-
 // --- navegação ------------------------------------------------------------------------------
 
 function goUp() {
@@ -761,6 +829,7 @@ function typing(target) {
 }
 
 document.addEventListener('keydown', (event) => {
+  if (el.dialog.open) return; // o cartão tem as suas teclas
   if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); history.back(); return; }
   if (event.altKey && event.key === 'ArrowRight') { event.preventDefault(); history.forward(); return; }
   if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); goUp(); return; }
@@ -787,13 +856,8 @@ document.addEventListener('keydown', (event) => {
     case 'Home': event.preventDefault(); select(0); break;
     case 'End': event.preventDefault(); select(last); break;
     case 'Enter': openEntry(view.rows[view.selected]); break;
+    case ' ': event.preventDefault(); openPreview(); break;
     case 'Backspace': event.preventDefault(); goUp(); break;
-    case 'c':
-      if ((event.ctrlKey || event.metaKey) && view.rows[view.selected] && !String(getSelection())) {
-        event.preventDefault();
-        copyText(view.rows[view.selected].unc);
-      }
-      break;
     default:
   }
 });
@@ -885,39 +949,6 @@ async function revealInTree(path) {
 
 // --- estado do índice -------------------------------------------------------------------------
 
-function contentSummary(status) {
-  if (!status.content_types.length) return '';
-  const types = status.content_types.map((t) => t.toUpperCase()).join(', ');
-  let text = `\nPesquisa no texto (${types}): ${numberFmt.format(status.content_files)} ficheiros com texto`;
-  if (status.content_without_text) text += `, ${numberFmt.format(status.content_without_text)} sem texto (digitalizados)`;
-  if (status.content_unreadable) text += `, ${numberFmt.format(status.content_unreadable)} ilegíveis`;
-  return `${text}.`;
-}
-
-async function refreshIndexStatus() {
-  try {
-    const status = await getJson('/api/index/status');
-    let text;
-    if (status.available) text = `Índice atualizado ${formatAge(status.age_minutes)}`;
-    else if (status.running) text = 'A construir o índice… (a pesquisa usa o tempo real)';
-    else text = 'Índice indisponível: a pesquisa usa o tempo real';
-    if (status.available && status.running) text += ' · a atualizar…';
-    if (status.content_running && status.content_pending) {
-      text += ` · a ler texto: faltam ${numberFmt.format(status.content_pending)}`;
-    }
-    el.indexStatus.textContent = text;
-    el.indexStatus.classList.toggle('warning', Boolean(status.last_error));
-    el.indexStatus.title = status.last_error
-      ? `Última indexação falhou: ${status.last_error}`
-      : status.available
-        ? `${numberFmt.format(status.files)} ficheiros e ${numberFmt.format(status.folders)} pastas. `
-          + `Atualizado a cada ${status.interval_minutes} min.${contentSummary(status)}`
-        : '';
-  } catch {
-    el.indexStatus.textContent = '';
-  }
-}
-
 // --- arranque -------------------------------------------------------------------------------
 
 const COMPANY_NAMES = { ica: 'ICA', nordigal: 'Nordigal' };
@@ -980,7 +1011,7 @@ async function loadFileTypes() {
 
 async function start() {
   history.replaceState({ pos: histPos }, '', location.hash || '#');
-  await loadFileTypes();
+  await Promise.all([loadFileTypes(), loadPreviewTypes()]);
   try {
     const root = await getJson(apiUrl('/api/tree', { path: '' }));
     rootUnc = root.unc;
@@ -997,8 +1028,6 @@ async function start() {
   }
   show(stateFromHash());
   showUser();
-  refreshIndexStatus();
-  setInterval(refreshIndexStatus, 60_000);
 }
 
 start();

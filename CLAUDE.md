@@ -2,7 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-# Explorer (Nordica)
+# NORDICA-LIB (Nordica)
+
+A aplicação chama-se **NORDICA-LIB**; o projeto continua `explorer` (pasta `/projects/explorer`) e o
+repositório `file-explorer`. Nos textos para o utilizador usar sempre "NORDICA-LIB", em maiúsculas.
 
 Explorador de ficheiros web, com aspeto de Windows Explorer, para pesquisar ficheiros numa **partilha de um
 servidor Windows** por nome (ou parte do nome), extensão e data, e para os ver e descarregar. **Só leitura.**
@@ -80,8 +83,11 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
 - `app/content.py`: texto dos PDF em `var/content.db` (FTS5 `unicode61`), incremental, depois de cada índice de
   nomes. Extração `pypdfium2` num processo filho (`spawn`, tempo máximo); scripts que o usem precisam de
   `if __name__ == '__main__':`. `/api/search` junta pelo nome e, depois, pelo conteúdo (com `snippet`).
+- `app/preview.py`: miniaturas (PDF com `pypdfium2`, imagens com Pillow) num processo filho `spawn`, cache em
+  `var/thumbs/` (chave com tamanho e data). `INLINE_TYPES`: o que abre no browser, com MIME fixo, `nosniff` e
+  `sandbox` (exceto PDF). Nunca acrescentar SVG/HTML aos tipos que abrem no browser.
 - `app/main.py`: rotas `/api/tree`, `/api/list`, `/api/search` (NDJSON; índice por defeito, `live=true` para
-  a direta), `/api/download` (GET e HEAD), `/api/index/status`, `/api/file-types` (filtro Tipo, `FILE_TYPES`); `/` serve `static/index.html`. Login a seguir.
+  a direta), `/api/download` (GET e HEAD), `/api/view` (abrir no browser), `/api/thumbnail`, `/api/preview-types`, `/api/index/status`, `/api/file-types` (filtro Tipo, `FILE_TYPES`); `/` serve `static/index.html`. Login a seguir.
 - Ocultos: `fs.is_hidden` lê o atributo do Windows (`user.cifs.dosattrib`); `read_folder`, `list_folder` e
   `resolve_path` aplicam-no, por isso tudo o que passa por eles já os exclui. Nos testes o atributo escreve-se
   com `os.setxattr` (ver `tests/test_hidden.py`). Mudar o que entra no índice obriga a subir `SCHEMA_VERSION`.
@@ -89,8 +95,10 @@ Dependências: `uv add <pacote>` / `uv add --dev <pacote>`.
   `ad.KerberosAuthenticator` com `AUTH_BACKEND=kerberos`), sessão em
   cookie assinado com `SECRET_KEY`, `LoginLimiter`. O middleware `require_login` em `main.py` protege tudo
   exceto `PUBLIC_PATHS` e `/static/`. Nos testes, `client` já tem sessão; `anon_client` não.
-- `app/ad.py`: login AD por Kerberos (os DCs não têm LDAPS). TGT do utilizador, prova do KDC com o bilhete do
-  SPN da conta de serviço, nome e empresa (`company`) por LDAP cifrado pelo Kerberos. Nunca baixar o log das
+- `app/ad.py`: login AD por Kerberos (os DCs não têm LDAPS). TGT do utilizador, prova do KDC por U2U com a conta
+  de serviço `adsearch` (sem SPN: a IT não o cria; o modo SPN só se `KERBEROS_SERVICE_PRINCIPAL` estiver
+  preenchido), nome e empresa (`company`) por LDAP cifrado pelo Kerberos. O TGT da conta de serviço fica em
+  cache e, se o AD a recusar, há uma pausa de 10 min para não a bloquear. Nunca baixar o log das
   bibliotecas (`minikerberos`, `msldap`, `asyauth`) para DEBUG. Testes em `tests/test_ad.py`, sem rede. Para
   testar contra o AD sem credenciais, usar um utilizador inexistente (não conta para bloqueios).
 - `app/blocked.py`: pastas proibidas (`config/blocked.json`, fora do git). Entram pelo `EntryBuilder.blocked`:

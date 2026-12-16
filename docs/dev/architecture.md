@@ -12,6 +12,7 @@
 | `app/fs.py` *(fase 1)* | listar pastas, pesquisa direta, validação de caminhos |
 | `app/index.py` *(fase 2)* | índice SQLite e consultas |
 | `app/content.py` | índice do texto dos ficheiros (PDF) e pesquisa no conteúdo |
+| `app/preview.py` | miniaturas (processo filho e cache) e tipos que abrem no browser |
 | `app/auth.py` | login: `Authenticator`, sessão em cookie assinado, limite de tentativas |
 | `app/ad.py` | login no Active Directory por Kerberos (`KerberosAuthenticator`) |
 | `app/blocked.py` | pastas proibidas: leitura do JSON (com cache por data/tamanho) e regras |
@@ -29,7 +30,10 @@
 | `GET /api/search?path=&q=&ext=&from=&to=&limit=&live=` | feito | pesquisa em NDJSON; usa o índice e, com `live=true` (ou sem índice), percorre as pastas |
 | `GET /api/download?path=` | feito | descarregar ficheiro (anexo, nome UTF-8) |
 | `HEAD /api/download?path=` | feito | só confirma que o ficheiro existe e pode ser lido (a interface usa-o antes do download) |
-| `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro; e do índice de conteúdo (`content_*`) |
+| `GET`/`HEAD /api/view?path=` | feito | abre no browser (PDF, imagens, texto); outros tipos 415 |
+| `GET /api/thumbnail?path=` | feito | miniatura JPEG (PDF e imagens); 415 sem miniatura, 422 se falhar, 503 ocupado |
+| `GET /api/preview-types` | feito | extensões que abrem no browser e que têm miniatura |
+| `GET /api/index/status` | feito | estado do índice: última indexação, contagens, próxima execução, erro; e do índice de conteúdo (`content_*`). A interface já não o mostra (sem rodapé); fica para diagnóstico |
 | `GET /api/file-types` | feito | opções do filtro Tipo (`FILE_TYPES`): `[{"label", "extensions"}]` |
 | `GET /login` | feito | página de login (com sessão, redireciona para `/`) |
 | `POST /api/auth/login` | feito | `{"username", "password"}` → abre a sessão (cookie); 401 credenciais erradas; 429 tentativas a mais |
@@ -182,6 +186,33 @@ outro tipo precisa de um extrator em `content.EXTRACTORS`.
 | Pesquisa | a consulta FTS demora milissegundos; os excertos custam ~1 ms cada, porque o `snippet()` volta a ler o texto todo. Partilha inteira com 200 resultados pelo texto: 0,4–0,8 s; numa pasta: ~50 ms |
 | Passagens seguintes | só os PDF novos ou alterados |
 
+## Pré-visualização e abrir no browser
+
+- **Coluna de ações** (no lugar da antiga coluna Pasta, também na pasta): botão Abrir (documento; seta de
+  download nos tipos que não abrem no browser; abrir pasta nas pastas) e botão Pré-visualização (olho).
+  Não há rodapé: nem contagens, nem estado do índice, nem Abrir pasta/Copiar caminho/Ctrl+C. A interface não
+  tem botão Descarregar para os tipos que abrem no browser (descarrega-se pelo leitor do browser);
+  `/api/download` fica para os outros tipos.
+- **Cartão "Visualizar"** (olho ou Espaço): miniatura, tipo, tamanho, data, caminho e os botões Abrir e Copiar
+  caminho. ← → passam ao ficheiro seguinte.
+- **Miniaturas** (`preview.Thumbnailer`): primeira página dos PDF (`pypdfium2`) e imagens (Pillow, incluindo
+  BMP e TIFF), reduzidas a 480 px e em JPEG (~25 KB). Geradas num processo filho `spawn`, uma de cada vez, com
+  `PREVIEW_TIMEOUT_SECONDS`; se encravar é morto e recriado. Quem espera mais do que esse tempo recebe 503.
+  Imagens acima de 60 milhões de píxeis são recusadas antes de descodificar (só se lê o cabeçalho).
+- **Cache** em `PREVIEW_CACHE_DIR` (`var/thumbs/`, fora do git): chave = SHA-256 de caminho + tamanho + data, por
+  isso um ficheiro alterado gera outra miniatura. As falhas ficam num `.err` e não se repetem. Acima de
+  `PREVIEW_MAX_CACHED` apagam-se as mais antigas (verificado a cada 100 novas).
+- **Abrir no browser** (`/api/view`, duplo clique, Enter ou Abrir): só os tipos de `preview.INLINE_TYPES` (PDF,
+  PNG, JPEG, GIF, WebP, TXT, LOG). Os outros (Word, Excel, …) descarregam-se. SVG e HTML ficam de fora de
+  propósito: correriam scripts com a origem da aplicação (e com a sessão do utilizador).
+  - O tipo MIME vem da tabela, nunca do conteúdo, e vai com `X-Content-Type-Options: nosniff`.
+  - Imagens e texto levam `Content-Security-Policy: sandbox` (sem scripts, origem própria). O PDF não: o
+    leitor de PDF do Chrome deixa de funcionar isolado. O leitor não corre o JavaScript dos PDF com a origem
+    da página.
+  - A interface abre o separador ainda dentro do clique (senão o browser bloqueia-o como pop-up), confirma o
+    ficheiro com `HEAD` e só depois lhe dá o endereço; se falhar, fecha-o e mostra o aviso.
+- O log regista cada abertura (`Aberto por ...`), como os downloads. As miniaturas não ficam no log.
+
 ## Login
 
 - **Tudo exige sessão** exceto `/login`, `/api/auth/login`, `/api/health` e `/static/`. O middleware
@@ -201,7 +232,7 @@ outro tipo precisa de um extrator em `content.EXTRACTORS`.
   (`auth.AuthUnavailableError`, o pormenor fica nos logs). 403 e 503 não contam como falha.
 - **Limite de tentativas** (`LoginLimiter`): `LOGIN_MAX_FAILURES` (3) falhas em `LOGIN_WINDOW_MINUTES` (30) para
   a mesma **conta**, venham de onde vierem → 429 com `Retry-After`. Conta por conta e não por endereço, e abaixo
-  do bloqueio do AD (5 falhas em 30 minutos), para o Explorer nunca bloquear sozinho uma conta do Windows.
+  do bloqueio do AD (5 falhas em 30 minutos), para a NORDICA-LIB nunca bloquear sozinha uma conta do Windows.
   `auth.account_key` junta `nome`, `PSM\nome` e `nome@psm.local`. Em memória.
 
 ## Login no Active Directory (Kerberos)
@@ -213,11 +244,24 @@ Python puro (`minikerberos` e `msldap`), sem pacotes de sistema nem alterações
 1. **TGT do utilizador** pedido ao KDC (porta 88). A palavra-passe não passa na rede. O KDC recusa
    palavras-passe erradas, contas inexistentes, desativadas ou bloqueadas (tudo 401, sem dizer qual) e avisa
    quando a palavra-passe expirou (403).
-2. **Prova de que o KDC é verdadeiro** (`KERBEROS_VERIFY_KDC`): pede um bilhete para o SPN do Explorer
-   (`KERBEROS_SERVICE_PRINCIPAL`, registado na conta de serviço) e decifra-o com a chave dessa conta, derivada
-   de `KERBEROS_SERVICE_PASSWORD` (sal do AD: domínio em maiúsculas + nome da conta). Sem isto, quem
-   controlasse a rede podia responder como KDC a uma palavra-passe escolhida por si e entrar como qualquer
-   pessoa. `verify_service_ticket` confere também o utilizador e o domínio do bilhete.
+2. **Prova de que o KDC é verdadeiro** (`KERBEROS_VERIFY_KDC`). Sem isto, quem controlasse a rede podia
+   responder como KDC a uma palavra-passe escolhida por si e entrar como qualquer pessoa. Usa a conta de
+   serviço (`KERBEROS_SERVICE_USER`/`PASSWORD`, hoje `adsearch`) de uma de duas formas:
+   - **U2U** (por omissão, `KERBEROS_SERVICE_PRINCIPAL` vazio; **não precisa de SPN**, que a IT não quis criar).
+     `ServiceTicketCache` guarda um TGT da conta de serviço (só o KDC verdadeiro o consegue dar, porque só ele
+     conhece a palavra-passe dela), partilhado por todos os logins e renovado 30 min antes de expirar.
+     `request_u2u_ticket` pede, com o TGT do utilizador, um bilhete dirigido à conta de serviço (`sname` =
+     nome da conta, `enc-tkt-in-skey`, TGT da conta de serviço em `additional-tickets`). O KDC cifra-o com a
+     chave de sessão desse TGT, que só ele e a NORDICA-LIB conhecem.
+   - **SPN** (se `KERBEROS_SERVICE_PRINCIPAL` estiver preenchido): bilhete para esse SPN, decifrado com a chave
+     da conta derivada da palavra-passe (sal do AD: domínio em maiúsculas + nome da conta).
+
+   Nos dois casos `verify_service_ticket` decifra o bilhete e confere o utilizador e o domínio. Um bilhete que
+   não decifra é recusado (401, com `ERROR` no log) e o TGT da conta de serviço é pedido de novo.
+   **Proteção da conta de serviço**: se o AD a recusar (palavra-passe mudada, conta bloqueada ou desativada), os
+   logins respondem 503 e a NORDICA-LIB não volta a tentar durante 10 min (`SERVICE_FAILURE_PAUSE`). Sem isto,
+   cada login seria uma tentativa errada e o AD bloqueava a conta ao fim de 5, também para as outras aplicações
+   que a usem.
 3. **Nome e empresa** por LDAP na porta 389, autenticado por Kerberos e cifrado por ele (o `msldap` pede
    confidencialidade e integridade). Filtro com o nome escapado (`ldap_escape`). Empresa: atributo `company`
    começado por "Nordigal" → `nordigal`; tudo o resto (ICA, PAMARELLI, NORDICA, vazio) → `ica`. Se o LDAP
@@ -231,6 +275,8 @@ Python puro (`minikerberos` e `msldap`), sem pacotes de sistema nem alterações
 - **Logs**: as bibliotecas ficam em `WARNING` (em `DEBUG` mostrariam pedidos); a palavra-passe vai só no
   endereço de ligação do `msldap`, que nunca é registado.
 - **Testes** (`tests/test_ad.py`): KDC e LDAP simulados; a verificação do bilhete usa cifra real (AES e RC4).
+  O pedido U2U em si (`request_u2u_ticket`) só se testa contra o AD: entrar como a própria conta de serviço
+  exercita todo o caminho sem precisar da palavra-passe de ninguém.
 - **Interface**: o redirecionamento `/` → `/login` mantém o `#path=...`, e o login volta para lá. Um 401 a meio
   (sessão expirada) leva ao login pelo mesmo caminho (`apiFetch` em `app.js`).
 - O log regista logins, falhas, logouts e **cada download com o utilizador**.
@@ -292,8 +338,9 @@ como ocultos.
 - **Datas**: mostradas tal como a API as envia (fuso `TIMEZONE`), sem conversão para o fuso do browser.
 - **Copiar caminho**: `navigator.clipboard` só funciona em HTTPS ou `localhost`; fora disso usa
   `document.execCommand('copy')`.
-- **Atalhos**: ↑/↓, Home/End, Enter (abrir), Backspace ou Alt+↑ (subir), Alt+←/→, F5, Ctrl+F/F3 (pesquisa),
-  Esc (parar), Ctrl+C (copiar caminho).
+- **Atalhos**: ↑/↓, Home/End, Enter (abrir), Espaço (pré-visualização), Backspace ou Alt+↑ (subir), Alt+←/→, F5,
+  Ctrl+F/F3 (pesquisa), Esc (parar).
+- **Pesquisa interrompida** (Parar ou Esc): o número de resultados aparece na faixa de aviso por cima da tabela.
 
 ## Identidade visual por empresa
 
@@ -341,3 +388,4 @@ A interface usa a identidade da empresa do utilizador: **ICA** (por omissão) ou
 - Validação de caminhos contra `../` e symlinks para fora de `ROOT_DIR`.
 - Login obrigatório em tudo (exceto login, health e estáticos) e limite de tentativas no login.
 - Na interface, os nomes de ficheiros e pastas entram sempre por `textContent`, nunca por `innerHTML`.
+- Abrir no browser só para tipos sem código ativo, com MIME fixo, `nosniff` e `sandbox` (ver Pré-visualização).

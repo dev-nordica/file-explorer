@@ -28,6 +28,12 @@ CONTENT_MAX_RESULTS: int = config('CONTENT_MAX_RESULTS', default=200, cast=int)
 
 MAX_RESULTS: int = config('MAX_RESULTS', default=5000, cast=int)
 
+# Miniaturas do cartão "Visualizar" (primeira página dos PDF e imagens). Ver app/preview.py.
+PREVIEW_CACHE_DIR: Path = Path(config('PREVIEW_CACHE_DIR', default=str(INDEX_PATH.with_name('thumbs'))))
+PREVIEW_MAX_MB: int = config('PREVIEW_MAX_MB', default=50, cast=int)  # ficheiros maiores ficam sem miniatura
+PREVIEW_TIMEOUT_SECONDS: int = config('PREVIEW_TIMEOUT_SECONDS', default=20, cast=int)  # por ficheiro
+PREVIEW_MAX_CACHED: int = config('PREVIEW_MAX_CACHED', default=20_000, cast=int)  # ~25 KB cada
+
 # Opções do filtro "Tipo": Nome=ext,ext;Nome=ext;... (pela ordem do menu). Ver fs.parse_file_types.
 # Com um só tipo, o menu fica fixo nele e todas as pesquisas o usam.
 DEFAULT_FILE_TYPES = (
@@ -58,7 +64,8 @@ KERBEROS_DCS: str = config(
 )
 # Prova de que o KDC é verdadeiro: SPN registado na conta de serviço e as credenciais dessa conta
 KERBEROS_VERIFY_KDC: bool = config('KERBEROS_VERIFY_KDC', default=True, cast=bool)
-KERBEROS_SERVICE_PRINCIPAL: str = config('KERBEROS_SERVICE_PRINCIPAL', default='HTTP/explorer.psm.local')
+# Vazio (por omissão): prova do KDC por U2U, sem SPN. Preenchido: por esse SPN da conta de serviço.
+KERBEROS_SERVICE_PRINCIPAL: str = config('KERBEROS_SERVICE_PRINCIPAL', default='')
 KERBEROS_SERVICE_USER: str = config('KERBEROS_SERVICE_USER', default='')
 KERBEROS_SERVICE_PASSWORD: str = config('KERBEROS_SERVICE_PASSWORD', default='')
 KERBEROS_SERVICE_SALT: str = config('KERBEROS_SERVICE_SALT', default='')  # só se o AD usar outro sal

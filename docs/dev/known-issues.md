@@ -25,15 +25,15 @@
   reconstrói. Uma recarga a meio de uma indexação interrompe-a (fica o índice anterior).
 - **Pastas proibidas iguais para todos**: até haver login, a lista é global. Quem tiver acesso à partilha
   pelo Windows continua a ver essas pastas lá; o bloqueio é só nesta aplicação.
-- **Login no AD à espera do SPN**: a conta de serviço existe (`adsearch`, palavra-passe válida, lê o LDAP), mas
-  não tem o SPN `HTTP/explorer.psm.local`. Com `KERBEROS_VERIFY_KDC=True` o login responde 503 ("SPN em falta").
-  Falta a IT correr `setspn -S HTTP/explorer.psm.local PSM\adsearch`. Testado em 2026-12-14 com uma conta real e
-  `KERBEROS_VERIFY_KDC=False` (só no servidor de verificação): login, nome e empresa (Nordigal) certos.
-  `adsearch` parece ser uma conta genérica: confirmar com a IT se fica para o Explorer ou se se cria uma própria.
+- **Conta de serviço `adsearch` partilhada**: o login depende da palavra-passe dela. Se a IT a mudar, os logins dão
+  503 até atualizar `KERBEROS_SERVICE_PASSWORD` (e a NORDICA-LIB pára de tentar 10 min de cada vez, para não a
+  bloquear). Pedir à IT que avise antes de a mudar, ou que crie uma conta só para a NORDICA-LIB.
+- **Sem SPN, prova por U2U**: a IT não quis registar o SPN. O U2U dá a mesma garantia; se um dia o SPN existir,
+  basta preencher `KERBEROS_SERVICE_PRINCIPAL`.
 - **Sem LDAPS nos controladores**: por isso o login usa Kerberos. Se um dia a IT ativar o LDAPS, o Kerberos
   continua válido; não é preciso mudar.
-- **Bloqueio de contas**: o Explorer para ao fim de 3 falhas em 30 minutos, mas o AD conta as falhas de todo o
-  lado. Quem já errou 2 vezes no Windows e erra 3 no Explorer fica com a conta do Windows bloqueada 30 minutos.
+- **Bloqueio de contas**: a NORDICA-LIB para ao fim de 3 falhas em 30 minutos, mas o AD conta as falhas de todo o
+  lado. Quem já errou 2 vezes no Windows e erra 3 na NORDICA-LIB fica com a conta do Windows bloqueada 30 minutos.
 - **Todas as contas ativas entram**: falta limitar a um grupo do AD (decisão adiada).
 - **Limite de tentativas em memória**: perde-se ao reiniciar e não é partilhado entre processos. Atrás de um
   proxy (fase 4), o endereço do cliente é o do proxy: arrancar o uvicorn com `--proxy-headers` e

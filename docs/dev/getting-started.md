@@ -61,8 +61,8 @@ Depois de 3 palavras-passe erradas, o login fica bloqueado 30 minutos para essa 
 reiniciar a aplicação limpa o bloqueio.
 
 Para entrar com contas do AD (`AUTH_BACKEND=kerberos`), o `.env` precisa da conta de serviço
-(`KERBEROS_SERVICE_USER` e `KERBEROS_SERVICE_PASSWORD`, ver [Configuração](configuration.md)). Antes de ela
-existir, só para testar: `KERBEROS_VERIFY_KDC=False` (aparece um aviso no log a cada login).
+(`KERBEROS_SERVICE_USER` e `KERBEROS_SERVICE_PASSWORD`, ver [Configuração](configuration.md)). Não precisa de
+SPN (prova do KDC por U2U). `KERBEROS_VERIFY_KDC=False` só para diagnóstico (aviso no log a cada login).
 
 ## Git
 

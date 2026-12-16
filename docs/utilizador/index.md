@@ -5,7 +5,7 @@
 
 ## Para que serve
 
-O Explorer encontra ficheiros na partilha de rede da empresa (`\\ndgfs01\DATA$`) sem ser preciso
+A NORDICA-LIB encontra ficheiros na partilha de rede da empresa (`\\ndgfs01\DATA$`) sem ser preciso
 abrir pasta a pasta. Pode procurar por:
 
 - **nome ou parte do nome** (por exemplo `fatura` encontra `Fatura_2026_03.pdf`);
@@ -25,8 +25,8 @@ completo para o abrir no Explorer do Windows.
    As cores e o logótipo são os da sua empresa (ICA ou Nordigal). O botão ☾/☀ ao lado muda entre tema claro e
    escuro; sem escolha, segue o tema do Windows.
 4. Depois de 3 palavras-passe erradas, é preciso esperar 30 minutos. É uma proteção: o Windows bloqueia a
-   conta ao fim de 5 erros, e assim o Explorer nunca a bloqueia sozinho.
-5. Se a palavra-passe tiver expirado, o Explorer avisa: mude-a no Windows (Ctrl+Alt+Del, "Alterar uma
+   conta ao fim de 5 erros, e assim a NORDICA-LIB nunca a bloqueia sozinha.
+5. Se a palavra-passe tiver expirado, a NORDICA-LIB avisa: mude-a no Windows (Ctrl+Alt+Del, "Alterar uma
    palavra-passe") e entre de novo.
 
 ## O que a ferramenta não mostra

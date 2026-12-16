@@ -1,4 +1,4 @@
-site_name: Explorer — NORDICA
+site_name: NORDICA-LIB
 site_description: Explorador de ficheiros da partilha Windows
 site_author: José Roberto Ferreira
 docs_dir: docs
@@ -92,6 +92,7 @@ nav:
       - Ficheiros: reference/fs.md
       - Índice: reference/index_.md
       - Conteúdo dos ficheiros: reference/content.md
+      - Pré-visualização: reference/preview.md
       - Pastas proibidas: reference/blocked.md
       - Login: reference/auth.md
       - Modelos de resposta: reference/schemas.md

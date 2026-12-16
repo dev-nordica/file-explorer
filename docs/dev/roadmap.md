@@ -47,9 +47,10 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
 | 2 | `index.py`: indexação, pesquisa por índice, `/api/index/status`, testes | feita (2026-12-13) |
 | 3 | interface estilo Explorer | feita (2026-12-13) |
 | 3b | login com utilizador de teste (`mock`), sessão em cookie, limite de tentativas | feita (2026-12-13) |
-| 3c | login no Active Directory por Kerberos (`AUTH_BACKEND=kerberos`) | código feito e testado com conta real (2026-12-14); falta o SPN na conta de serviço `adsearch` |
+| 3c | login no Active Directory por Kerberos (`AUTH_BACKEND=kerberos`) | feita (2026-12-16): prova do KDC por U2U com a conta `adsearch`, sem SPN; testada com conta real |
 | 3d | identidade visual por empresa (ICA e Nordigal: cores, fonte, logótipos) e tema claro/escuro | feita (2026-12-13) |
 | 3e | pesquisa no texto dos PDF (mesma caixa, excertos) e filtro Tipo configurável (`FILE_TYPES`) | feita (2026-12-14) |
+| 3f | pré-visualização (miniaturas) e abrir no browser (PDF, imagens, texto) | feita (2026-12-16) |
 | 4 | produção: container próprio + Caddy, rede, DNS, HTTPS | por fazer |
 
 ### Fase 4: requisitos para acesso na rede e na VPN
@@ -132,3 +133,18 @@ parecida com o Windows Explorer e permite ver e descarregar (só leitura). Tem d
   agora é ignorado até ser refeito (`index.current_info`). 288 testes.
 - **2026-12-16**: repositório transferido de `nordica-dev/file-explorer` para `dev-nordica/file-explorer`; remote
   do container atualizado. A chave do servidor continua a ser da conta `nordica-dev`, com escrita no novo dono.
+- **2026-12-16**: a IT recusou o SPN. Prova do KDC por **U2U** (`request_u2u_ticket`, `ServiceTicketCache`): bilhete
+  dirigido à conta de serviço, cifrado com a chave de sessão do TGT dela. `KERBEROS_SERVICE_PRINCIPAL` passa a
+  vazio por omissão (modo SPN opcional). Pausa de 10 min depois de o AD recusar a conta de serviço, para não a
+  bloquear. Testado no AD real (conta de serviço e login com conta real, prova ligada). 299 testes.
+- **2026-12-16**: a aplicação passa a chamar-se **NORDICA-LIB** (títulos, cabeçalho, login, documentação). O projeto
+  continua `explorer` e o repositório `file-explorer`.
+- **2026-12-16**: nome em maiúsculas: **NORDICA-LIB**.
+- **2026-12-16**: pré-visualização (`app/preview.py`). Cartão "Visualizar" (olho na linha, botão ou Espaço) com a
+  miniatura da primeira página do PDF ou da imagem (Pillow, processo filho, cache em `var/thumbs/`). Duplo clique e
+  Abrir abrem PDF, imagens e texto no browser (`/api/view`, MIME fixo, `nosniff`, `sandbox` exceto PDF); Word,
+  Excel, SVG e HTML descarregam-se. Testado com PDF reais da BIBLIOTECA (ao alto e ao baixo). 323 testes.
+- **2026-12-16**: ajustes pedidos. Botões Abrir e Pré-visualização ao lado do nome, no lugar da coluna Pasta. Rodapé
+  retirado com as suas funções (contagens, estado do índice, Abrir pasta, Copiar caminho, Ctrl+C). Sem botão
+  Descarregar para PDF, imagens e texto (descarrega-se no leitor do browser); Word, Excel e outros continuam a
+  descarregar pelo botão da linha.

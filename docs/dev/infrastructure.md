@@ -51,7 +51,7 @@ volumes:
 ### Conta de serviço
 
 O SMB exige uma conta Windows. Usa-se uma **conta de serviço de domínio dedicada**, só com leitura na
-partilha. Tudo o que essa conta lê fica visível a todos os utilizadores do Explorer: pastas confidenciais
+partilha. Tudo o que essa conta lê fica visível a todos os utilizadores da NORDICA-LIB: pastas confidenciais
 devem ficar fora do alcance dela.
 
 ### Testar sem mexer no `nordica-python`

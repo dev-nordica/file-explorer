@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from minikerberos.protocol.asn1_structs import EncTicketPart
-from minikerberos.protocol.encryption import Enctype, encrypt
+from minikerberos.protocol.encryption import Enctype, Key, encrypt
 from minikerberos.protocol.errors import KerberosError, KerberosErrorCode
 
 from app import ad, auth
@@ -20,6 +20,9 @@ SETTINGS = ad.KerberosSettings(
     service_principal='HTTP/explorer.psm.local',
     service_user='svc-explorer',
     service_password='Servico#123',
+)
+U2U_SETTINGS = ad.KerberosSettings(
+    realm=REALM, domain_controllers=(DC1, DC2), service_user='svc-explorer', service_password='Servico#123'
 )
 
 
@@ -77,7 +80,6 @@ def test_parse_domain_controllers():
 def test_settings_problems():
     assert SETTINGS.problems() == []
     assert ad.KerberosSettings(realm=REALM, domain_controllers=(DC1,)).problems() == [
-        'KERBEROS_SERVICE_PRINCIPAL',
         'KERBEROS_SERVICE_USER',
         'KERBEROS_SERVICE_PASSWORD',
     ]
@@ -284,6 +286,175 @@ def test_directory_login_maps_network_and_kerberos_errors(kerberos):
     client.tgt = _kerberos_error(KerberosErrorCode.KDC_ERR_PREAUTH_FAILED)
     with pytest.raises(ad.InvalidCredentialsError):
         asyncio.run(directory.login(DC1, 'jose', 'x'))
+
+
+# --- U2U: prova do KDC sem SPN ---------------------------------------------------------------------
+
+
+def _session_key(byte: int = 1) -> Key:
+    return Key(int(Enctype.AES256), bytes([byte]) * 32)
+
+
+def _service_ticket(key: Key | None = None, hours: float = 10) -> ad.ServiceTicket:
+    expires = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=hours)
+    return ad.ServiceTicket({'ticket': {}}, key or _session_key(), expires)
+
+
+class FakeServiceTickets:
+    """Cache simulada: devolve `ticket` (ou levanta-o, se for uma exceção) e regista o que foi esquecido."""
+
+    def __init__(self, ticket):
+        self.ticket, self.forgotten = ticket, 0
+
+    async def get(self, settings, dc):
+        if isinstance(self.ticket, Exception):
+            raise self.ticket
+        return self.ticket
+
+    def forget(self, settings):
+        self.forgotten += 1
+
+
+@pytest.fixture
+def u2u(monkeypatch):
+    """Diretório em modo U2U, com o KDC simulado: `state.ticket` é a resposta ao pedido U2U."""
+    monkeypatch.setattr(ad, 'AIOKerberosClient', type('Client', (FakeKerberosClient,), {}))
+    state = SimpleNamespace(ticket=None, requests=[])
+
+    async def request(client, service, realm, service_user):
+        state.requests.append((realm, service_user))
+        if isinstance(state.ticket, Exception):
+            raise state.ticket
+        return state.ticket
+
+    monkeypatch.setattr(ad, 'request_u2u_ticket', request)
+    tickets = FakeServiceTickets(_service_ticket())
+    directory = ad.KerberosDirectory(U2U_SETTINGS, tickets)
+
+    async def read_account(dc, username, password):
+        return ad.Account(username, 'Nome', 'ica')
+
+    monkeypatch.setattr(directory, '_read_account', read_account)
+    return state, tickets, directory
+
+
+def test_u2u_login_with_genuine_kdc(u2u):
+    state, tickets, directory = u2u
+    state.ticket = _ticket('Jose', REALM, tickets.ticket.session_key)  # o AD devolve o nome com outra capitalização
+    assert asyncio.run(directory.login(DC1, 'jose', 'certa')) == ad.Account('jose', 'Nome', 'ica')
+    assert state.requests == [(REALM, 'svc-explorer')]
+
+
+@pytest.mark.parametrize(
+    'ticket',
+    [
+        _ticket('jose', REALM, _session_key(2)),  # KDC falso: não conhece a chave de sessão da conta de serviço
+        _ticket('outro', REALM, _session_key(1)),  # bilhete de outra conta
+        _ticket('jose', 'OUTRO.DOMINIO', _session_key(1)),
+    ],
+)
+def test_u2u_login_rejects_forged_or_foreign_tickets(u2u, ticket):
+    state, tickets, directory = u2u
+    state.ticket = ticket
+    with pytest.raises(ad.InvalidCredentialsError):
+        asyncio.run(directory.login(DC1, 'jose', 'qualquer'))
+    assert tickets.forgotten == 1  # o próximo login pede um TGT novo da conta de serviço
+
+
+def test_u2u_refused_by_kdc_is_unavailable(u2u):
+    state, tickets, directory = u2u
+    state.ticket = _kerberos_error(KerberosErrorCode.KDC_ERR_BADOPTION)
+    with pytest.raises(auth.AuthUnavailableError):
+        asyncio.run(directory.login(DC1, 'jose', 'certa'))
+    assert tickets.forgotten == 1
+
+
+def test_u2u_without_service_ticket_is_unavailable(u2u):
+    state, tickets, directory = u2u
+    tickets.ticket = ad.ServiceUnavailableError('recusada')
+    with pytest.raises(auth.AuthUnavailableError):
+        asyncio.run(directory.login(DC1, 'jose', 'certa'))
+    assert state.requests == []
+
+
+def test_u2u_service_ticket_network_error_tries_next_controller(u2u):
+    _, tickets, directory = u2u
+    tickets.ticket = ConnectionRefusedError('recusada')
+    with pytest.raises(ad.DomainControllerUnreachableError):
+        asyncio.run(directory.login(DC1, 'jose', 'certa'))
+
+
+# --- ServiceTicketCache ----------------------------------------------------------------------------
+
+
+class FakeServiceClient:
+    """Cliente Kerberos da conta de serviço: conta os pedidos; `error` é levantado em vez de responder."""
+
+    calls = 0
+    error: object = None
+    hours = 10.0
+
+    def __init__(self, credential, target):
+        self.credential = credential
+
+    async def get_TGT(self):  # noqa: N802 — nome da biblioteca
+        type(self).calls += 1
+        if self.error is not None:
+            raise self.error
+        self.kerberos_TGT = {'ticket': {'n': type(self).calls}}
+        self.kerberos_session_key = _session_key(type(self).calls)
+        end = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=self.hours)
+        self.kerberos_TGT_encpart = {'endtime': end.replace(tzinfo=None)}  # como o minikerberos, às vezes sem fuso
+
+
+@pytest.fixture
+def service_client(monkeypatch):
+    client = type('ServiceClient', (FakeServiceClient,), {})
+    monkeypatch.setattr(ad, 'AIOKerberosClient', client)
+    return client
+
+
+def test_service_ticket_cache_reuses_ticket_until_close_to_expiry(service_client):
+    cache = ad.ServiceTicketCache()
+    first = asyncio.run(cache.get(U2U_SETTINGS, DC1))
+    assert asyncio.run(cache.get(U2U_SETTINGS, DC2)) is first  # serve para todos os controladores
+    assert service_client.calls == 1
+    assert first.expires.tzinfo is not None
+    cache.forget(U2U_SETTINGS)
+    asyncio.run(cache.get(U2U_SETTINGS, DC1))
+    assert service_client.calls == 2  # noqa: PLR2004
+
+
+def test_service_ticket_cache_renews_ticket_near_expiry(service_client):
+    service_client.hours = 0.25  # menos do que a margem de renovação
+    cache = ad.ServiceTicketCache()
+    asyncio.run(cache.get(U2U_SETTINGS, DC1))
+    asyncio.run(cache.get(U2U_SETTINGS, DC1))
+    assert service_client.calls == 2  # noqa: PLR2004
+
+
+def test_service_ticket_cache_pauses_after_refusal(service_client):
+    """Sem a pausa, cada login voltava a tentar e o AD bloqueava a conta de serviço."""
+    now = [1000.0]
+    cache = ad.ServiceTicketCache(clock=lambda: now[0])
+    service_client.error = _kerberos_error(KerberosErrorCode.KDC_ERR_PREAUTH_FAILED)
+    for _ in range(5):
+        with pytest.raises(ad.ServiceUnavailableError):
+            asyncio.run(cache.get(U2U_SETTINGS, DC1))
+    assert service_client.calls == 1
+    service_client.error = None
+    now[0] += ad.SERVICE_FAILURE_PAUSE + 1
+    assert asyncio.run(cache.get(U2U_SETTINGS, DC1)) is not None
+    assert service_client.calls == 2  # noqa: PLR2004
+
+
+def test_service_ticket_cache_does_not_pause_on_network_errors(service_client):
+    cache = ad.ServiceTicketCache()
+    service_client.error = TimeoutError()
+    for _ in range(2):
+        with pytest.raises(TimeoutError):
+            asyncio.run(cache.get(U2U_SETTINGS, DC1))
+    assert service_client.calls == 2  # noqa: PLR2004
 
 
 class FakeLdapClient:

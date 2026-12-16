@@ -22,8 +22,8 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `KERBEROS_REALM` | `PSM.LOCAL` | domínio Kerberos (aceita-se também `PSM\nome`) |
 | `KERBEROS_DCS` | `ndgdc01.psm.local=10.250.30.10,ndgsagetstdb01.psm.local=10.250.30.30` | controladores de domínio, por ordem: `nome=ip` |
 | `KERBEROS_VERIFY_KDC` | `True` | prova que o KDC é verdadeiro (exige as três seguintes). `False` só para testar antes de existir a conta de serviço |
-| `KERBEROS_SERVICE_PRINCIPAL` | `HTTP/explorer.psm.local` | SPN registado na conta de serviço (`setspn -S`) |
-| `KERBEROS_SERVICE_USER`, `KERBEROS_SERVICE_PASSWORD` | vazio | conta de serviço do Explorer (nome da conta, sem domínio); **segredo** |
+| `KERBEROS_SERVICE_PRINCIPAL` | vazio | vazio: prova do KDC por U2U, sem SPN. Só se a IT registar um SPN na conta de serviço (ex.: `HTTP/explorer.psm.local`) |
+| `KERBEROS_SERVICE_USER`, `KERBEROS_SERVICE_PASSWORD` | vazio | conta de serviço da NORDICA-LIB (nome da conta, sem domínio); **segredo** |
 | `KERBEROS_SERVICE_SALT` | vazio | só se o AD usar outro sal que não `PSM.LOCAL<conta>` |
 | `KERBEROS_TIMEOUT` | `10` | segundos por pedido a um controlador |
 | `LOGIN_MAX_FAILURES`, `LOGIN_WINDOW_MINUTES` | `3`, `30` | limite de falhas por conta; manter abaixo do bloqueio do AD (5 em 30 minutos) |
@@ -37,6 +37,10 @@ sítios: `app/config.py`, `.env.example` e esta página.
 | `CONTENT_TIMEOUT_SECONDS` | `60` | tempo máximo para ler um ficheiro |
 | `CONTENT_MAX_RESULTS` | `200` | máximo de resultados encontrados pelo conteúdo, por pesquisa (cada excerto relê o texto do ficheiro: 200 ≈ 0,5 s) |
 | `SEARCH_TIMEOUT_SECONDS` | `120` | tempo máximo de uma pesquisa direta |
+| `PREVIEW_CACHE_DIR` | `var/thumbs` | pasta das miniaturas (ao lado de `INDEX_PATH`; num volume gravável em produção) |
+| `PREVIEW_MAX_MB` | `50` | ficheiros maiores ficam sem miniatura (abrem-se e descarregam-se na mesma) |
+| `PREVIEW_TIMEOUT_SECONDS` | `20` | tempo máximo para gerar uma miniatura |
+| `PREVIEW_MAX_CACHED` | `20000` | miniaturas guardadas (~25 KB cada); acima disto apagam-se as mais antigas |
 
 ## Montagem da partilha (`~/infra/config-docker-dev/python/.env` no host)
 

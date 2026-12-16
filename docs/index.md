@@ -1,4 +1,4 @@
-# Explorer — Nordica
+# NORDICA-LIB
 
 Explorador de ficheiros web, com o aspeto do Windows Explorer, para **encontrar ficheiros na partilha
 de rede da empresa** por nome (ou parte do nome), tipo e data, e para os **ver e descarregar**.

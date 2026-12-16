@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -21,8 +22,8 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 
-from app import ad, auth, blocked, config, content, fs, index
-from app.schemas import Entry, FileTypeOption, FolderContent, IndexStatus, LoginRequest, UserInfo
+from app import ad, auth, blocked, config, content, fs, index, preview
+from app.schemas import Entry, FileTypeOption, FolderContent, IndexStatus, LoginRequest, PreviewTypes, UserInfo
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / 'static'
 
@@ -50,6 +51,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.indexer = indexer
     app.state.content_indexer = content_indexer
     yield
+    if (thumbnailer := getattr(app.state, 'thumbnailer', None)) is not None:
+        thumbnailer.close()
     if content_indexer is not None:
         content_indexer.stop()
     if indexer is not None:
@@ -69,7 +72,29 @@ def content_settings() -> content.ContentSettings:
     )
 
 
-app = FastAPI(title='Explorer', version='0.1.0', lifespan=lifespan)
+def preview_settings() -> preview.PreviewSettings:
+    """Configuração das miniaturas."""
+    return preview.PreviewSettings(
+        cache_dir=config.PREVIEW_CACHE_DIR,
+        max_bytes=config.PREVIEW_MAX_MB * 1024 * 1024,
+        timeout=config.PREVIEW_TIMEOUT_SECONDS,
+        max_cached=config.PREVIEW_MAX_CACHED,
+    )
+
+
+_thumbnailer_lock = threading.Lock()
+
+
+def get_thumbnailer(request: Request) -> preview.Thumbnailer:
+    """O gerador de miniaturas da aplicação, criado no primeiro pedido (o processo filho só arranca se for preciso)."""
+    state = request.app.state
+    with _thumbnailer_lock:
+        if getattr(state, 'thumbnailer', None) is None:
+            state.thumbnailer = preview.Thumbnailer(preview_settings())
+        return state.thumbnailer
+
+
+app = FastAPI(title='NORDICA-LIB', version='0.1.0', lifespan=lifespan)
 
 PathParam = Annotated[str, Query(description='Caminho relativo à raiz, com `/` ou `\\`; vazio para a raiz.')]
 
@@ -514,6 +539,26 @@ def index_status() -> IndexStatus:
     )
 
 
+def _readable_file(builder: fs.EntryBuilder, path: str) -> Path:
+    """Valida o caminho de um ficheiro e confirma que se pode ler (404, 400 ou 403 se não)."""
+    try:
+        target = fs.open_file(builder.root, path, builder.blocked)
+    except fs.PathNotFoundError:
+        raise _not_found() from None
+    except fs.NotAFilePathError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, 'O caminho não é um ficheiro.') from None
+    try:
+        with target.open('rb'):
+            pass
+    except PermissionError:
+        raise _forbidden() from None
+    return target
+
+
+def _extension(target: Path) -> str:
+    return target.suffix.lstrip('.').casefold()
+
+
 @app.api_route('/api/download', methods=['GET', 'HEAD'])
 def download(builder: Builder, path: PathParam, request: Request) -> FileResponse:
     """Descarrega um ficheiro.
@@ -529,17 +574,73 @@ def download(builder: Builder, path: PathParam, request: Request) -> FileRespons
     Returns:
         O ficheiro, como anexo.
     """
-    try:
-        target = fs.open_file(builder.root, path, builder.blocked)
-    except fs.PathNotFoundError:
-        raise _not_found() from None
-    except fs.NotAFilePathError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, 'O caminho não é um ficheiro.') from None
-    try:
-        with target.open('rb'):
-            pass
-    except PermissionError:
-        raise _forbidden() from None
+    target = _readable_file(builder, path)
     if request.method == 'GET':
         logger.info('Download por %s: %s', request.state.user.username, fs.to_relative(builder.root, target))
     return FileResponse(target, filename=target.name, content_disposition_type='attachment')
+
+
+@app.get('/api/preview-types')
+def preview_types() -> PreviewTypes:
+    """Extensões que abrem no browser e extensões com miniatura (para a interface escolher os botões)."""
+    return PreviewTypes(inline=sorted(preview.INLINE_TYPES), thumbnail=sorted(preview.THUMBNAIL_TYPES))
+
+
+@app.api_route('/api/view', methods=['GET', 'HEAD'])
+def view(builder: Builder, path: PathParam, request: Request) -> FileResponse:
+    """Abre um ficheiro no browser (PDF, imagens, texto), em vez de o descarregar.
+
+    O tipo MIME vem de `preview.INLINE_TYPES`, nunca do conteúdo (`nosniff`). Imagens e texto vão isolados
+    (`Content-Security-Policy: sandbox`); outros tipos respondem 415 e a interface descarrega-os.
+
+    Args:
+        builder: Construtor de entradas.
+        path: Caminho relativo do ficheiro.
+        request: Pedido HTTP (com `HEAD` só verifica, como no download).
+
+    Returns:
+        O ficheiro, para mostrar no browser.
+    """
+    target = _readable_file(builder, path)
+    kind = preview.INLINE_TYPES.get(_extension(target))
+    if kind is None:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Este tipo de ficheiro não abre no browser.')
+    media_type, sandbox = kind
+    if request.method == 'GET':
+        logger.info('Aberto por %s: %s', request.state.user.username, fs.to_relative(builder.root, target))
+    headers = {'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache'}
+    if sandbox:
+        headers['Content-Security-Policy'] = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"
+    return FileResponse(
+        target, media_type=media_type, filename=target.name, content_disposition_type='inline', headers=headers
+    )
+
+
+@app.get('/api/thumbnail', responses={200: {'content': {'image/jpeg': {}}}})
+def thumbnail(
+    builder: Builder, path: PathParam, thumbnailer: Annotated[preview.Thumbnailer, Depends(get_thumbnailer)]
+) -> Response:
+    """Miniatura de um ficheiro (primeira página de um PDF ou a imagem), em JPEG.
+
+    Responde 415 se o tipo não tiver miniatura, 422 se não foi possível gerá-la (ficheiro danificado,
+    protegido, grande demais ou demorado) e 503 se o gerador estiver ocupado. A interface mostra então o ícone.
+
+    Args:
+        builder: Construtor de entradas.
+        path: Caminho relativo do ficheiro.
+        thumbnailer: Gerador de miniaturas.
+
+    Returns:
+        A miniatura em JPEG.
+    """
+    target = _readable_file(builder, path)
+    ext = _extension(target)
+    if ext not in preview.THUMBNAIL_TYPES:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, 'Este tipo de ficheiro não tem miniatura.')
+    try:
+        data = thumbnailer.thumbnail(target, ext)
+    except preview.PreviewBusyError:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, 'Miniaturas ocupadas: tente de novo.') from None
+    except preview.PreviewError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, 'Sem pré-visualização para este ficheiro.') from None
+    return Response(data, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=3600'})

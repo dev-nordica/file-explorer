@@ -7,8 +7,7 @@
 | Barra superior | botões Anterior, Seguinte, Subir e Atualizar; caminho da pasta atual (clicar numa parte abre essa pasta); caixa de pesquisa |
 | Filtros | tipo de ficheiro e datas de modificação |
 | Esquerda | árvore de pastas; um clique abre a pasta, a seta mostra as subpastas |
-| Direita | pastas e ficheiros: nome, data, tipo e tamanho (e a pasta de cada resultado, numa pesquisa); clicar num título de coluna ordena, outro clique inverte |
-| Barra inferior | número de itens, botões para o item selecionado e quando o índice foi atualizado |
+| Direita | pastas e ficheiros: nome, botões Abrir e Pré-visualização, data, tipo e tamanho; clicar num título de coluna ordena, outro clique inverte |
 
 ## Pesquisar
 
@@ -61,24 +60,31 @@ Quando não escolhe nenhum tipo de ficheiro, a pesquisa também encontra **pasta
 
 | Ação | Como |
 |---|---|
-| Descarregar | duplo clique no ficheiro, ou selecionar e **Descarregar** |
-| Abrir uma pasta | duplo clique, ou selecionar e **Abrir** |
-| Abrir a pasta onde está | botão **Abrir pasta** (só numa pesquisa) |
-| Copiar o caminho (`\\ndgfs01\DATA$\...`) | botão **Copiar caminho**; colar na barra do Explorer do Windows |
+| Abrir no browser | botão do documento ao lado do nome, duplo clique ou Enter: PDF, imagens e texto abrem num separador novo do browser, não no programa do Windows. Para guardar uma cópia, use o botão de download do próprio browser |
+| Ver sem abrir | botão do olho ao lado do nome, ou a tecla **Espaço**: abre um cartão com a primeira página (PDF) ou a imagem |
+| Word, Excel e outros | o browser não os mostra: o botão ao lado do nome tem uma seta e descarrega o ficheiro |
+| Abrir uma pasta | botão ao lado do nome, duplo clique ou Enter |
+| Copiar o caminho (`\\ndgfs01\DATA$\...`) | botão **Copiar caminho** no cartão de pré-visualização; colar na barra do Explorer do Windows |
 
 Passar o rato sobre uma linha mostra o caminho completo.
+
+No cartão, ← → passam ao ficheiro anterior ou seguinte, Enter abre e Esc (ou um clique fora) fecha. Alguns
+ficheiros não têm pré-visualização (danificados, protegidos ou muito grandes): o cartão mostra o ícone.
+
+Se o browser bloquear o separador novo, permita as janelas de pop-up para a NORDICA-LIB (ícone na barra de
+endereço).
 
 ## Atalhos de teclado
 
 | Tecla | Ação |
 |---|---|
 | ↑ ↓ Home End | mudar de linha (↓ na caixa de pesquisa salta para os resultados) |
-| Enter | abrir a pasta ou descarregar o ficheiro |
+| Enter | abrir a pasta, ou abrir o ficheiro no browser (os outros tipos descarregam-se) |
+| Espaço | pré-visualização (cartão) do ficheiro selecionado |
 | Backspace ou Alt+↑ | subir uma pasta |
 | Alt+← / Alt+→ | anterior / seguinte |
 | Ctrl+F ou F3 | ir para a caixa de pesquisa |
 | Esc | parar a pesquisa |
-| Ctrl+C | copiar o caminho do item selecionado |
 | F5 | atualizar a lista |
 
 O endereço da página guarda a pasta e a pesquisa: pode guardá-lo nos favoritos ou enviá-lo a um colega.

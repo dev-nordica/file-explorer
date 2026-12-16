@@ -5,7 +5,7 @@ A validação da palavra-passe fica atrás de um `Authenticator`, para se poder 
 - `MockAuthenticator`: utilizadores de teste definidos no `.env` (`AUTH_MOCK_USERS`), um por empresa.
 - `ad.KerberosAuthenticator`: contas do Active Directory, por Kerberos (`AUTH_BACKEND=kerberos`).
 
-Em qualquer caso, o browser só recebe um cookie de sessão do Explorer (`HttpOnly`, assinado com HMAC e com
+Em qualquer caso, o browser só recebe um cookie de sessão da NORDICA-LIB (`HttpOnly`, assinado com HMAC e com
 validade); nunca vê tokens de outros sistemas.
 """
 
@@ -201,7 +201,7 @@ class LoginLimiter:
     """Bloqueia o login de uma conta depois de várias falhas seguidas, venham de onde vierem.
 
     Conta por conta (e não por endereço) para proteger a conta no AD: o AD bloqueia-a ao fim de 5 falhas em
-    30 minutos, por isso o Explorer para antes (3 falhas em 30 minutos, ver `config.py`). O endereço fica só
+    30 minutos, por isso a NORDICA-LIB para antes (3 falhas em 30 minutos, ver `config.py`). O endereço fica só
     nos logs. Guarda as falhas em memória (perdem-se ao reiniciar).
 
     Args:

@@ -250,7 +250,7 @@ def test_account_key(text):
 
 
 def test_limiter_defaults_stay_below_ad_lockout():
-    """O AD bloqueia a conta ao fim de 5 falhas em 30 minutos: o Explorer tem de parar antes."""
+    """O AD bloqueia a conta ao fim de 5 falhas em 30 minutos: a NORDICA-LIB tem de parar antes."""
     assert config.LOGIN_MAX_FAILURES < 5  # noqa: PLR2004 — limite do AD
     assert config.LOGIN_WINDOW_MINUTES >= 30  # noqa: PLR2004 — janela do AD
 
